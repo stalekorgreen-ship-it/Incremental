@@ -96,6 +96,12 @@ button.link{border:0;background:none;box-shadow:none;padding:0;color:#15246e;fon
 .steps{margin:6px 0;padding:0 0 0 20px}.steps li{margin:2px 0;font-size:12px}.steps li.ok{color:#1d6b34;opacity:.8}.steps li.ok::marker{content:"✓ "}.steps li.later{opacity:.45}.steps li.cur{font-weight:700}.steps li.cur small{display:block;font-weight:400;font-size:12px;margin-top:2px;padding:4px 6px;background:#fff;border-left:3px solid #e0551f;color:#000}
 .now{font-size:12px;background:#fff;color:#000;border:1px solid #8a867c;padding:5px 7px;margin:5px 0}.goal-h{display:block;font-size:11.5px;margin-top:6px}
 .node.todo{outline:4px solid #ffb000!important;outline-offset:2px}#dock button.todo{outline:3px solid #ffb000;background:#ffe9a8!important}
+.node[data-kind="when"],.node[data-kind="sum"],.node[data-kind="table"]{width:290px}
+.cmds{margin:4px 0;padding-left:18px;font-size:12px}.cmds li{margin:3px 0}.cl{display:flex;gap:4px;align-items:center}.cl>span{flex:none}.cl select{flex:1;min-width:0;width:auto!important}.cl select.short{flex:0 0 46px}.cl>span:empty{flex:1}.cl .x{margin-left:auto;flex:none;padding:0 5px}
+.cols{display:flex;flex-wrap:wrap;gap:3px;margin-top:3px}.cols button{font-size:11.5px;padding:1px 5px}.cols button.bad{text-decoration:line-through;color:#a11}.cols select.addcol{width:auto!important;font-size:11.5px}
+.set.tool select.addcmd{width:100%;margin:2px 0 4px;font-weight:700}.lb{font-size:11.5px;font-weight:700;margin-top:6px}
+.grid{width:100%;border-collapse:collapse;font-size:11px;background:#fff;color:#000;margin:3px 0}.grid th,.grid td{border:1px solid #b8b4aa;padding:1px 3px;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:110px}.grid th{background:#e4e1d8;font-weight:700}.outv{margin-top:4px;border-top:1px solid #8a867c;padding-top:3px}
+#wires path.writes{stroke:#2fc56a;stroke-width:2;stroke-dasharray:7 6;opacity:.85;pointer-events:none}
 </style></head><body>
 <div id="br"><button data-page="work">Конструктор</button><button data-page="feed">Лента</button><button data-page="people">Люди</button><button data-page="chat">Переписки</button><button data-page="files">Загрузки <i id="fcount"></i></button><div id="addr"></div></div>
 <div id="page"></div>
@@ -106,7 +112,7 @@ button.link{border:0;background:none;box-shadow:none;padding:0;color:#15246e;fon
   <div class="stat"><small>Деньги</small><b id="v-money"></b><em id="v-income"></em></div>
   <button id="b-speed" title="Только для проверки прототипа">▶ ×1<br><small>тест</small></button><button id="b-menu">Меню<br><small>Esc</small></button></div>
  <main id="stage"><div id="world"><svg id="wires"></svg></div>
-  <div id="legend">провода:<i style="background:var(--posts)"></i>посты<i style="background:var(--sig)"></i>что известно о человеке<i style="background:var(--rec)"></i>замеры<i style="background:var(--tab)"></i>таблицы</div>
+  <div id="legend">провода:<i style="background:var(--posts)"></i>посты<i style="background:var(--sig)"></i>что известно о человеке<i style="background:var(--tab)"></i>таблицы · зелёный пунктир: пишет в таблицу</div>
   <div id="zoom"><button data-z="1.15">＋</button><button data-z="0.87">－</button><button id="b-undo" title="Отменить (Ctrl+Z)">↶ Отменить</button><button data-z="fit">Всё поле</button><button data-z="tidy">Разложить</button></div>
   <div id="empty"><b style="font-size:21px">Поле пустое</b><br>Возьми внизу «Все посты» и «Личную ленту».<br>Провод: нажми на кружок выхода, потом на кружок входа (или протяни).<br>Схема одна, но выполняется отдельно для каждого человека.</div>
   <div class="win" id="drawer"><h3><b>Источники и мощности</b><button id="drawer-x">×</button></h3><div class="body" id="drawer-b"></div></div>

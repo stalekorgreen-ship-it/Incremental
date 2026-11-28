@@ -1,16 +1,22 @@
-// Приборы: игрок сам измеряет и хранит. Готовы только события телефона.
-// Секундомер и «Событие» дают записи, «Таблица» их хранит, «Взять из таблицы» достаёт, «Тема» собирает слова аудитории.
+// Приборы: игрок сам измеряет и хранит. Готовы только действия пользователя.
+// «Когда» выполняет список команд (секундомеры, запись строки), «Таблица» хранит строки как есть,
+// «Сводка» отбирает, объединяет и считает, «Тема» собирает слова аудитории.
 (function(root){
-const EV={in:'человек зашёл',show:'пост появился',hide:'пост ушёл',like:'поставил лайк',out:'человек вышел'};
-const ROW={person:'человек',pair:'человек и пост',pword:'человек и слово',word:'слово (у всех вместе)'};
-const FOLD={sum:'сумма',avg:'среднее',count:'сколько записей',max:'самое большое',last:'последнее'};
-const TYPES=['timer','event','table','take','theme','show'];
+const EV={in:'зашёл в сеть',show:'увидел пост',hide:'пост ушёл с экрана',like:'поставил лайк',out:'вышел из сети'};
+const CMD={start:'запустить секундомер',stop:'остановить секундомер',write:'записать строку в'};
+const SW=['sw1','sw2','sw3'];
+const COL={id:'ID',name:'имя',post:'пост',len:'длина поста, с',word:'слово',sw1:'секундомер 1',sw2:'секундомер 2',sw3:'секундомер 3'};
+const ALWAYS=['id','name',...SW],OFPOST=['post','len','word'],KEYS=['id','post','word'];
+const hasPost=ev=>ev==='show'||ev==='hide'||ev==='like';
+const colsFor=ev=>hasPost(ev)?['id','name','post','len','word',...SW]:ALWAYS;
+const FN={sum:'сумма',count:'сколько раз',max:'самое большое',last:'последнее',avg:'среднее'};
+const WHERE={'':'все строки','me:id':'где ID — этот человек','in:post':'где пост из списка на входе','in:id':'где ID из списка на входе','in:word':'где слово из списка на входе'};
+const TYPES=['when','table','sum','theme','show'];
 const BLOCKS={
- timer:{title:'Секундомер',ins:[],outs:[['rec','замеры','rec']],p:{on:'',off:''}},
- event:{title:'Событие телефона',ins:[],outs:[['rec','отметки','rec']],p:{ev:''}},
- table:{title:'Таблица',ins:[['rec','что записывать','rec']],outs:[['tab','таблица','tab']],p:{row:'',how:'add'}},
- take:{title:'Взять из таблицы',ins:[],outs:[['v','что взял','sig']],p:{fold:'',q:'mine',ord:'v',top:5}},
- theme:{title:'Тема по словам',ins:[['tab','слова людей','tab'],['base','слова у всех','tab']],outs:[['v','посты темы','sig']],p:{name:'',seed:'',cut:''}},
+ when:{title:'Когда пользователь…',ins:[],outs:[],p:{ev:'',cmds:[]}},
+ table:{title:'Таблица',ins:[],outs:[['tab','строки','tab']],p:{num:0}},
+ sum:{title:'Сводка',ins:[],outs:[['tab','итоговая таблица','tab'],['v','что выдать','sig']],p:{where:'',by:'',by2:'',aggs:[],a:'',b:'',min:0,sort:'',top:999,out:''}},
+ theme:{title:'Тема по словам',ins:[['tab','кто какие слова лайкал','tab']],outs:[['v','посты темы','sig']],p:{name:'',seed:'',cut:''}},
  show:{title:'В профиль человека',ins:[['v','что показать','sig']],outs:[],p:{}}};
 
 // ——— слова поста: первые пять букв, чтобы «кот» и «кота» были рядом по возможности
@@ -19,62 +25,122 @@ function wordsOf(x){if(x.ws)return x.ws;const seen={},r=[];for(const w of String
 const form=(S,k)=>(S.forms&&S.forms[k])||forms[k]||k;
 const fullSec=x=>30+x.dur*.3;           // сколько секунд занимает пост, если прочитать целиком
 const rowSec=r=>fullSec(r.x)*r.w+3;
+const NAMES=['Аня','Борис','Вера','Глеб','Даша','Егор','Жанна','Захар','Инна','Костя','Лена','Марк','Нина','Олег','Поля','Рома','Света','Тимур','Уля','Фёдор','Юля','Яков','Алиса','Матвей'];
 
-// ——— события одного захода по порядку
+// ——— действия пользователя за один заход по порядку
 function eventsOf(v){let t=0;const E=[{e:'in',t:0}];for(const r of v.rows){E.push({e:'show',t,x:r.x});const d=rowSec(r);if(r.w>(API.LIKE||.62))E.push({e:'like',t:t+d*.8,x:r.x});t+=d;E.push({e:'hide',t,x:r.x});}E.push({e:'out',t:v.sec});return E;}
-// секундомер запускается своим событием и останавливается своим; что получится при странной паре, то и получится
-function timerRecs(n,E){if(!n.p.on||!n.p.off)return[];const out=[];let t0=null,x=null;for(const ev of E){if(t0!==null&&ev.e===n.p.off){out.push({v:Math.round(ev.t-t0),x:x||(ev.e==='hide'?ev.x:null)});t0=null;x=null;}if(ev.e===n.p.on&&t0===null){t0=ev.t;x=ev.x||null;}}return out;}
-const eventRecs=(n,E)=>E.filter(e=>e.e===n.p.ev).map(e=>({v:1,x:e.x||null}));
 
-function tabOf(S,n){S.tab=S.tab||{};const sig=n.p.row+'/'+n.p.how;let t=S.tab[n.id];if(!t||t.sig!==sig)t=S.tab[n.id]={sig,row:n.p.row,m:{},n:0,rec:null};return t;}
-const put=(old,v,how,cap)=>how==='new'?[...(old||[]),v].slice(-cap):how==='add'?(old||0)+v:v;
-function write(S,t,how,person,rec,secs){if(t.rec===null)t.rec=secs?'sec':'one';const x=rec.x;
- if(t.row==='person'){t.m[person]=put(t.m[person],rec.v,how,12);t.n++;return;}
- if(!x)return;
- if(t.row==='pair'){const m=t.m[person]||(t.m[person]={});const o=m[x.id];const val=put(o&&o[0],rec.v,how,6);delete m[x.id];m[x.id]=[val,Math.round(fullSec(x))];const k=Object.keys(m);if(k.length>140)delete m[k[0]];t.n++;return;}
- S.forms=S.forms||{};for(const w of wordsOf(x)){if(!S.forms[w])S.forms[w]=forms[w];
-  if(t.row==='word'){t.m[w]=(t.m[w]||0)+1;}else{const m=t.m[person]||(t.m[person]={});m[w]=(m[w]||0)+1;const k=Object.keys(m);if(k.length>700)for(const z of k)if(m[z]<2)delete m[z];}}
- t.n++;}
-// заход прошёл: раздаём события секундомерам, а их замеры таблицам
-function record(S,G,p,v){p.vlog=[...(p.vlog||[]),Math.round(v.sec)].slice(-12);const src=G.nodes.filter(n=>n.type==='timer'||n.type==='event');if(!src.length)return;const E=eventsOf(v);
- for(const a of src){const recs=a.type==='timer'?timerRecs(a,E):eventRecs(a,E);if(!recs.length)continue;for(const w of G.wires)if(w[0]===a.id){const n=G.nodes.find(m=>m.id===w[2]);if(!n||n.type!=='table'||!n.p.row)continue;let t=tabOf(S,n);const from=a.type+':'+JSON.stringify(a.p);if(t.from&&t.from!==from){delete S.tab[n.id];t=tabOf(S,n);}t.from=from;for(const r of recs)write(S,t,n.p.how,p.i,r,a.type==='timer');}}}
+// ——— таблицы. Столбцы таблицы — всё, что в неё пишут все команды вместе
+function writers(G,tid){const r=[];for(const n of G.nodes)if(n.type==='when'&&n.p.ev)(n.p.cmds||[]).forEach(c=>{if(c.c==='write'&&c.t===tid)r.push([n,c]);});return r;}
+const ORDER=['id','name','post','len','word','sw1','sw2','sw3'];
+function colsOf(G,tid){const s=new Set();for(const[n,c]of writers(G,tid))for(const k of c.cols||[])if(colsFor(n.p.ev).includes(k))s.add(k);return ORDER.filter(k=>s.has(k));}
+// таблица помнит, кто и что в неё писал: если настройки сменили, старые строки уже ничего не значат
+function tableData(S,G,tid){S.tab=S.tab||{};const cols=colsOf(G,tid),sig=JSON.stringify(writers(G,tid).map(([n,c])=>[n.p.ev,c.cols,(n.p.cmds||[])]));let t=S.tab[tid];if(!t||t.sig!==sig)t=S.tab[tid]={sig,cols,m:{},n:0};return t;}
+const PER=150,SHARED=2500,WPER=120,WSHARED=4000;
+// строка хранит номер поста; слова поста лежат отдельно, а в сводке строка со словами раскрывается по строке на слово
+// строки со словами тяжёлые и быстро устаревают: их хранится меньше
+function addRow(t,key,row){const l=t.m[key]||(t.m[key]=[]);l.push(row);const words=t.cols.includes('word'),cap=key==='_'?(words?WSHARED:SHARED):(words?WPER:PER);if(l.length>cap)l.splice(0,l.length-cap);t.n++;}
+function remember(S,x){S.pw=S.pw||{};if(!S.pw[x.id]){const ws=wordsOf(x);S.forms=S.forms||{};for(const w of ws)if(!S.forms[w])S.forms[w]=forms[w];S.pw[x.id]=ws.join(' ');}}
+function forget(S){const used=new Set();for(const k in S.tab){const t=S.tab[k],i=t.cols.indexOf('word');if(i<0)continue;for(const p in t.m)for(const r of t.m[p])used.add(String(r[i]));}for(const id in S.pw)if(!used.has(id))delete S.pw[id];}
 
-const numOf=v=>Array.isArray(v)?v.reduce((a,b)=>a+b,0):v;
-function foldOf(list,f){if(!list.length)return null;return f==='sum'?list.reduce((a,b)=>a+b,0):f==='avg'?list.reduce((a,b)=>a+b,0)/list.length:f==='count'?list.length:f==='max'?Math.max(...list):list[list.length-1];}
-const liveMap=ctx=>ctx.live||(ctx.live=new Map(ctx.all.map(x=>[x.id,x])));
-const sumBase=(b)=>{let s=0;for(const k in b)s+=b[k];return s||1;};
+// заход прошёл: выполняем команды по порядку для каждого действия
+function record(S,G,p,v){p.vlog=[...(p.vlog||[]),Math.round(v.sec)].slice(-PER);const W=G.nodes.filter(n=>n.type==='when'&&n.p.ev&&(n.p.cmds||[]).length);if(!W.length)return;
+ const sw={},val=(k,t)=>{const s=sw[k];return!s?null:Math.round((s.stop===null?t:s.stop)-s.start);},tables=new Map();
+ for(const e of eventsOf(v))for(const n of W){if(n.p.ev!==e.e)continue;for(const c of n.p.cmds){
+   if(c.c==='start')sw['sw'+(c.n||1)]={start:e.t,stop:null};
+   else if(c.c==='stop'){const s=sw['sw'+(c.n||1)];if(s&&s.stop===null)s.stop=e.t;}
+   else if(c.c==='write'&&G.nodes.some(m=>m.id===c.t&&m.type==='table')){let t=tables.get(c.t);if(!t)tables.set(c.t,t=tableData(S,G,c.t));
+     const mine=new Set((c.cols||[]).filter(k=>colsFor(e.e).includes(k)));if(!mine.size)continue;
+     const row=t.cols.map(k=>!mine.has(k)?null:k==='id'?p.i:k==='name'?NAMES[p.i%24]:k==='post'?e.x.id:k==='len'?Math.round(fullSec(e.x)):k==='word'?(remember(S,e.x),e.x.id):val(k,e.t));
+     addRow(t,mine.has('id')?p.i:'_',row);}}}
+ if((S.pwn=(S.pwn||0)+1)%400===0)forget(S);}
+
+// ——— чтение строк. Строка сводки и таблицы — объект {столбец: значение}
+function rawRows(S,t,keys,needWords){const out=[],wi=needWords?t.cols.indexOf('word'):-1;for(const k of keys){for(const r of t.m[k]||[]){const o={};t.cols.forEach((c,i)=>{if(r[i]!==null&&c!=='word')o[c]=r[i];});if(wi<0)out.push(o);else if(r[wi]!==null){for(const w of split(S.pw[r[wi]]||''))if(w)out.push({...o,word:w});}}}return out;}
+const label=k=>{if(!k)return'';if(COL[k])return COL[k];if(k==='count')return'сколько раз';if(k==='calc')return'свой столбец';if(k.startsWith('2.'))return'из второй: '+label(k.slice(2));const[f,c]=k.split(':');return FN[f]+': '+label(c);};
+const aggKey=a=>a.f==='count'?'count':a.f+':'+a.col;
+const source=(G,id,port)=>{const w=G.wires.find(w=>w[2]===id&&w[3]===port),m=w&&G.nodes.find(n=>n.id===w[0]);return m||null;};
+// какие столбцы выйдут из блока
+function outCols(G,n,deep){if(!n||(deep||0)>6)return[];if(n.type==='table')return colsOf(G,n.id);if(n.type!=='sum')return[];const inp=outCols(G,source(G,n.id,'tab'),(deep||0)+1),r=[];
+ for(const k of[n.p.by,n.p.by2])if(k&&inp.includes(k)&&!r.includes(k))r.push(k);if(r.includes('id')&&inp.includes('name'))r.push('name');
+ for(const a of n.p.aggs||[])if(a.f&&(a.f==='count'||inp.includes(a.col))&&!r.includes(aggKey(a)))r.push(aggKey(a));
+ if(n.p.a&&n.p.b)r.push('calc');return r;}
+// столбцы второй сводки, которые можно взять в «свой столбец»
+const addCols=(G,n)=>outCols(G,source(G,n.id,'add')).filter(k=>!KEYS.includes(k)&&k!=='name').map(k=>'2.'+k);
+function insFor(G,n){const r=[['tab','откуда строки','tab']];if(String(n.p.where).startsWith('in:'))r.push(['of','список для отбора','sig']);r.push(['add','вторая сводка (по желанию)','tab']);return r;}
+
+const num=v=>typeof v==='number'?v:0;
+function aggregate(rows,by,aggs){const groups=new Map();for(const o of rows){let key='';let skip=false;for(const k of by){if(o[k]===undefined){skip=true;break;}key+=o[k]+'|';}if(skip)continue;let g=groups.get(key);if(!g){g={n:0,o:{},acc:{}};for(const k of by)g.o[k]=o[k];if(by.includes('id')&&o.name!==undefined)g.o.name=o.name;groups.set(key,g);}g.n++;
+  for(const a of aggs){if(a.f==='count')continue;const v=o[a.col];if(typeof v!=='number')continue;const k=aggKey(a),c=g.acc[k]||(g.acc[k]={s:0,n:0,max:-Infinity,last:null});c.s+=v;c.n++;if(v>c.max)c.max=v;c.last=v;}}
+ return[...groups.values()].map(g=>{for(const a of aggs){const k=aggKey(a);if(a.f==='count'){g.o[k]=g.n;continue;}const c=g.acc[k];if(c)g.o[k]=a.f==='sum'?c.s:a.f==='max'?c.max:a.f==='last'?c.last:c.s/c.n;}return g.o;});}
+
+// строки, которые даёт таблица или сводка для этого человека
+function rowsOf(S,G,n,R,ctx,p,only){if(n.type==='table'){const t=S.tab&&S.tab[n.id];if(!t)return[];const word=t.cols.includes('word')&&(!only||only.word);
+  let keys=Object.keys(t.m);if(only&&only.ids&&t.cols.includes('id'))keys=keys.filter(k=>k!=='_'&&only.ids.has(+k));return rawRows(S,t,keys,word);}
+ const r=R&&R[n.id]&&R[n.id].out.tab;return r&&r.rows||[];}
+
+const OWNFREE=w=>w!=='me:id';
+const SPL=new Map(),split=s=>{let a=SPL.get(s);if(!a){if(SPL.size>6000)SPL.clear();SPL.set(s,a=String(s||'').split(' ').filter(Boolean));}return a;};
+const CACHE=new WeakMap();
+// «сколько раз какое слово» по всей таблице считается напрямую, без разворачивания каждой строки
+function countWords(S,t){const c=new Map(),wi=t.cols.indexOf('word');for(const k in t.m)for(const r of t.m[k]){if(r[wi]===null)continue;for(const w of split(S.pw[r[wi]]||''))if(w)c.set(w,(c.get(w)||0)+1);}return[...c].map(([word,count])=>({word,count}));}
+function summary(S,G,n,I,o,ctx,p,R){const src=source(G,n.id,'tab');if(!src||!I.tab)return;
+ const inCols=outCols(G,src),by=[n.p.by,n.p.by2].filter((k,i,a)=>k&&inCols.includes(k)&&a.indexOf(k)===i),aggs=(n.p.aggs||[]).filter(a=>a.f&&(a.f==='count'||inCols.includes(a.col)));
+ const where=n.p.where||'';let list=null;if(where.startsWith('in:')){const s=I.of,want={post:'post',id:'man',word:'word'}[where.slice(3)];if(!s){o.why='подключи список для отбора';return;}if(s.type!==want){o.why='на вход «список для отбора» нужны '+({post:'посты',man:'люди',word:'слова'}[want]);return;}list=new Set(s.values);}
+ // то, что одинаково для всех людей, считаем один раз за ход
+ const personal=!!where||src.type!=='table'||!!n.p.b&&n.p.b.startsWith('2.');const ck='s'+n.id;let rows=!personal&&ctx[ck];
+ // общая сводка по всем строкам тяжёлая: пересчитываем её не чаще раза в секунду игры
+ let shared=null;if(!personal&&!rows){let m=CACHE.get(S);if(!m)CACHE.set(S,m=new Map());const tb=S.tab&&S.tab[src.id],key=S.t+'|'+src.id+'|'+JSON.stringify(n.p)+'|'+(tb?tb.sig:'');const c=m.get(n.id);if(c&&c.key===key)rows=c.rows;else shared={m,key};}
+ if(!rows){const needWord=by.includes('word')||where==='in:word'||aggs.some(a=>a.col==='word');const only={word:needWord};if(where==='me:id')only.ids=new Set([p.i]);if(where==='in:id')only.ids=list;
+  const quick=!where&&src.type==='table'&&by.length===1&&by[0]==='word'&&aggs.every(a=>a.f==='count')&&!!(S.tab&&S.tab[src.id]&&S.tab[src.id].cols.includes('word'));
+  let raw=quick?[]:rowsOf(S,G,src,R,ctx,p,only);
+  if(where==='me:id')raw=raw.filter(r=>r.id===p.i);else if(list){const k=where.slice(3);raw=raw.filter(r=>list.has(r[k]));}
+  rows=quick?countWords(S,S.tab[src.id]).map(r=>aggs.length?r:{word:r.word}):by.length||aggs.length?aggregate(raw,by,aggs):raw.map(r=>({...r}));
+  const second=source(G,n.id,'add');let lookup=null,jk=null;if(second){const sc=outCols(G,second);jk=by.filter(k=>sc.includes(k));lookup=new Map();for(const r of rowsOf(S,G,second,R,ctx,p,{word:true}))lookup.set(jk.map(k=>r[k]).join('|'),r);}
+  const get=(r,k)=>{if(k.startsWith('2.')){const x=lookup&&lookup.get(jk.map(z=>r[z]).join('|'));return x?x[k.slice(2)]:undefined;}return r[k];};
+  if(n.p.a&&n.p.b)for(const r of rows){const a=get(r,n.p.a),b=get(r,n.p.b);if(typeof a==='number'&&typeof b==='number'&&b)r.calc=a/b;}
+  if(+n.p.min>0){const c=aggs.some(a=>a.f==='count')?'count':null;if(c)rows=rows.filter(r=>r.count>=+n.p.min);}
+  if(n.p.sort)rows=rows.filter(r=>r[n.p.sort]!==undefined).sort((a,b)=>num(b[n.p.sort])-num(a[n.p.sort])||(b.post||0)-(a.post||0)||(a.id||0)-(b.id||0));
+  if(!personal)ctx[ck]=rows;}
+ if(shared&&rows&&rows.length)shared.m.set(n.id,{key:shared.key,rows});
+ // про других людей сводка не предлагает самого человека и то, что он уже видел
+ const key=by.length?by[0]:n.p.out,others=OWNFREE(where)&&!!where;
+ if(others){if(by[0]==='id')rows=rows.filter(r=>r.id!==p.i);if(by[0]==='post'){const seen=new Set(p.seen||[]),live=ctx.live||(ctx.live=new Set(ctx.all.map(x=>x.id)));rows=rows.filter(r=>!seen.has(r.post)&&live.has(r.post));}}
+ const top=+n.p.top||999,full=rows.length;if(top<999)rows=rows.slice(0,top);o.tab={id:n.id,type:'tab',rows,total:full};
+ const out=n.p.out;if(!out)return;const cols=outCols(G,n);
+ if(out==='words'){if(!cols.includes('word'))return;const rank=n.p.sort||(cols.includes('calc')?'calc':'count'),W=rows.slice(0,25).map(r=>[r.word,r[rank]===undefined?1:r[rank]]);o.v={type:'post',values:postsByWords(ctx,W,60,new Set(p.seen||[])),words:W.slice(0,12).map(a=>a[0])};return;}
+ if(!cols.includes(out))return;const values=rows.map(r=>r[out]).filter(v=>v!==undefined);
+ if(out==='post')o.v={type:'post',values};else if(out==='id')o.v={type:'man',values};else if(out==='word')o.v={type:'word',values};else if(out==='name')o.v={type:'note',values:[],text:values.slice(0,5).join(', ')};
+ else o.v={type:'num',values:values.length?[Math.round(values[0]*100)/100>=10?Math.round(values[0]):Math.round(values[0]*100)/100]:[]};}
 // насколько слово характерно: доля у этих людей против доли у всех
-function weights(mine,base){const total=Object.values(mine).reduce((a,b)=>a+b,0)||1,bt=base?sumBase(base):0,r=[];for(const k in mine){const c=mine[k];if(c<2)continue;let w=c/total;if(base){w=(c/total)/((((base[k]||0)+3))/bt);w=Math.max(0,w-1.4)*Math.sqrt(c);}if(w>0)r.push([k,w]);}return r.sort((a,b)=>b[1]-a[1]);}
+const sumBase=b=>{let s=0;for(const k in b)s+=b[k];return s||1;};
+function weights(mine,base,thr){const total=Object.values(mine).reduce((a,b)=>a+b,0)||1,bt=base?sumBase(base):0,r=[];for(const k in mine){const c=mine[k];if(c<2)continue;let w=c/total;if(base){w=(c/total)/((((base[k]||0)+3))/bt);w=Math.max(0,w-(thr||1.4))*Math.sqrt(c);}if(w>0)r.push([k,w]);}return r.sort((a,b)=>b[1]-a[1]);}
 const seenOf=p=>new Set(p&&p.seen||[]);
 function postsByWords(ctx,list,top,seen){const W=new Map(list),sc=[];for(const x of ctx.all){if(seen&&seen.has(x.id))continue;let s=0,hit=0;const ws=wordsOf(x);for(const k of ws){const w=W.get(k);if(w){s+=w;hit++;}}if(hit>=2)sc.push([s/Math.sqrt(ws.length+8),x.id]);}return sc.sort((a,b)=>b[0]-a[0]).slice(0,top).map(a=>a[1]);}
 
-// что берёт блок: смотрит, какая таблица подключена
-function take(S,G,n,I,ctx,p){const t=I.tab&&S.tab&&S.tab[I.tab.id];if(!t)return null;
- if(t.row==='person'){if(!n.p.fold)return null;const v=t.m[p.i];const list=v===undefined?[]:Array.isArray(v)?v:[v];const r=foldOf(list,n.p.fold);return{type:'num',values:r===null?[]:[Math.round(r)]};}
- if(t.row==='word')return{type:'note',values:[],text:'Эта таблица годится как «делить на» во втором входе'};
- if(t.row==='pword'){const mine=t.m[p.i]||{};const base=I.base&&S.tab[I.base.id];const w=weights(mine,base&&base.row==='word'?base.m:null).slice(0,25);return{type:'post',values:postsByWords(ctx,w,+n.p.top||20,seenOf(p)),words:w.slice(0,12).map(a=>a[0]),total:w.length};}
- const live=liveMap(ctx),q=n.p.q;
- if(q==='mine'){let r=Object.entries(t.m[p.i]||{}).map(([id,[v,len]])=>({id:+id,s:numOf(v)/(n.p.ord==='r'?len:1)}));r.sort((a,b)=>b.s-a.s||b.id-a.id);return{type:'post',values:r.slice(0,+n.p.top||999).map(a=>a.id),rows:r.slice(0,6)};}
- const inp=I.of;if(!inp)return null;
- if(q==='who'){if(inp.type!=='post')return{type:'note',values:[],text:'на вход «о ком/о чём» нужны посты'};const set=new Set(inp.values),r=[];for(const k in t.m){if(+k===p.i)continue;let c=0;for(const id in t.m[k])if(set.has(+id))c++;if(c)r.push([c,+k]);}r.sort((a,b)=>b[0]-a[0]||a[1]-b[1]);return{type:'man',values:r.slice(0,+n.p.top||999).map(a=>a[1]),score:r.map(a=>a[0])};}
- if(inp.type!=='man')return{type:'note',values:[],text:'на вход «о ком/о чём» нужны люди'};const cnt=new Map(),own=t.m[p.i]||{},seen=seenOf(p);for(const k of inp.values)for(const id in t.m[k]||{})if(!own[id]&&!seen.has(+id)&&live.has(+id))cnt.set(+id,(cnt.get(+id)||0)+1);
- return{type:'post',values:[...cnt].sort((a,b)=>b[1]-a[1]||b[0]-a[0]).slice(0,+n.p.top||999).map(a=>a[0])};}
-
+// слова людей и слова у всех из любой подходящей таблицы
+function wordMaps(S,G,id,R,ctx,byPerson){const key='wm'+id+(byPerson?'p':'b');if(ctx[key])return ctx[key];
+ // слова всех людей считаются не чаще раза в секунду игры
+ let m0=CACHE.get(S);if(!m0)CACHE.set(S,m0=new Map());const stamp=S.t+'|'+(S.tab&&S.tab[id]?S.tab[id].sig:JSON.stringify((G.nodes.find(n=>n.id===id)||{}).p)),hit=m0.get(key);if(hit&&hit.stamp===stamp)return ctx[key]=hit.m;const n=G.nodes.find(n=>n.id===id);if(!n)return null;const cols=outCols(G,n);if(!cols.includes('word')||byPerson&&!cols.includes('id'))return null;
+ const m={};if(n.type==='table'){const t=S.tab&&S.tab[id];if(t){const wi=t.cols.indexOf('word'),ii=t.cols.indexOf('id');for(const k in t.m)for(const r of t.m[k]){if(r[wi]===null)continue;const who=byPerson?r[ii]:null;if(byPerson&&who===null)continue;const into=byPerson?(m[who]||(m[who]={})):m;for(const w of split(S.pw[r[wi]]||''))if(w)into[w]=(into[w]||0)+1;}}}
+ else for(const r of(R&&R[id]&&R[id].out.tab&&R[id].out.tab.rows)||[]){const c=r.count||1,into=byPerson?(m[r.id]||(m[r.id]={})):m;into[r.word]=(into[r.word]||0)+c;}
+ if(Object.keys(m).length)m0.set(key,{stamp,m});return ctx[key]=m;}
 // тема: от слова-зацепки находим людей, у кого оно характерно, и собираем слова, характерные для всей этой группы
-function themeData(S,n,I,ctx){const key='th'+n.id;if(ctx[key])return ctx[key];const t=I.tab&&S.tab&&S.tab[I.tab.id],b=I.base&&S.tab&&S.tab[I.base.id];const d={words:[],aud:[],posts:[],ready:!!(t&&t.row==='pword'&&b&&b.row==='word')};
- if(d.ready&&n.p.seed){const who=[];for(const k in t.m){const c=t.m[k][n.p.seed]||0;if(c<2)continue;let tot=0;for(const w in t.m[k])tot+=t.m[k][w];who.push([c/tot,+k]);}who.sort((a,b)=>b[0]-a[0]);d.aud=who.slice(0,10).map(a=>a[1]);
-  const sum={},ppl={};for(const k of d.aud)for(const w in t.m[k]){sum[w]=(sum[w]||0)+t.m[k][w];ppl[w]=(ppl[w]||0)+1;}for(const w in sum)if(ppl[w]<Math.min(3,d.aud.length))delete sum[w];
-  const cut=new Set(String(n.p.cut||'').split(',').filter(Boolean));const w=weights(sum,b.m).filter(a=>!cut.has(a[0]));if(!cut.has(n.p.seed)&&!w.slice(0,14).some(a=>a[0]===n.p.seed))w.unshift([n.p.seed,w[0]?w[0][1]:1]);d.words=w.slice(0,14);d.posts=postsByWords(ctx,d.words,60);}
+function themeData(S,G,n,I,ctx,R){const key='th'+n.id;if(ctx[key])return ctx[key];const tm=I.tab&&wordMaps(S,G,I.tab.id,R,ctx,true);const d={words:[],aud:[],posts:[],ready:!!tm,m:tm};
+ if(d.ready&&n.p.seed){const who=[];for(const k in tm){const c=tm[k][n.p.seed]||0;if(c<2)continue;let tot=0;for(const w in tm[k])tot+=tm[k][w];who.push([c/tot,+k]);}who.sort((a,b)=>b[0]-a[0]);d.aud=who.slice(0,10).map(a=>a[1]);
+  const sum={},ppl={};for(const k of d.aud)for(const w in tm[k]){sum[w]=(sum[w]||0)+tm[k][w];ppl[w]=(ppl[w]||0)+1;}for(const w in sum)if(ppl[w]<Math.min(3,d.aud.length))delete sum[w];
+  const cut=new Set(String(n.p.cut||'').split(',').filter(Boolean));// слово характерно, если у этой группы оно чаще, чем в лайках всех людей
+  const everyone={};for(const k in tm)for(const z in tm[k])everyone[z]=(everyone[z]||0)+tm[k][z];const w=weights(sum,everyone,1.25).filter(a=>!cut.has(a[0]));if(!cut.has(n.p.seed)&&!w.slice(0,14).some(a=>a[0]===n.p.seed))w.unshift([n.p.seed,w[0]?w[0][1]:1]);d.words=w.slice(0,14);d.posts=postsByWords(ctx,d.words,60);}
  return ctx[key]=d;}
 // слова, с которых можно начать тему: часто в лайках и редко у всех
-function seeds(S,G,n){const ref=port=>{const w=G.wires.find(w=>w[2]===n.id&&w[3]===port);return w&&S.tab&&S.tab[w[0]];};const t=ref('tab'),b=ref('base');if(!t||t.row!=='pword'||!b||b.row!=='word')return[];const sum={},ppl={};for(const k in t.m)for(const w in t.m[k])if(t.m[k][w]>=2){sum[w]=(sum[w]||0)+t.m[k][w];ppl[w]=(ppl[w]||0)+1;}for(const w in sum)if(ppl[w]<3||ppl[w]>30)delete sum[w];return weights(sum,b.m).filter(a=>!STOP.has(a[0])).slice(0,60).map(a=>a[0]);}
+function seeds(S,G,n,R){const ctx={},w=G.wires.find(w=>w[2]===n.id&&w[3]==='tab'),t=w&&wordMaps(S,G,w[0],R,ctx,true);if(!t)return[];const b={};for(const x of S.posts)for(const z of wordsOf(x))b[z]=(b[z]||0)+1;const sum={},ppl={};for(const k in t)for(const w in t[k])if(t[k][w]>=2){sum[w]=(sum[w]||0)+t[k][w];ppl[w]=(ppl[w]||0)+1;}for(const w in sum)if(ppl[w]<3||ppl[w]>30)delete sum[w];return weights(sum,b).filter(a=>!STOP.has(a[0])).slice(0,60).map(a=>a[0]);}
 // служебные слова не предлагаются как зацепки; внутри темы мусор игрок выкидывает сам
 const STOP=new Set('что это как все так уже она они его там тут где когда чтобы потом еще или для при без над под кто чем всех всем этом этот эта эти был была было были есть нет даже тоже только после перед почти снова долго опять сразу очень можно надо если оказа котор такой такая свой своя своей мне меня тебя нас вас них нее него который весь вся одно один одна две два три раз'.split(' ').map(w=>w.slice(0,5)));
 
 // один блок прибора внутри общей схемы
-function run(S,G,n,I,o,ctx,p){
- if(n.type==='table'){if(n.p.row){tabOf(S,n);o.tab={id:n.id,type:'tab'};}}
- else if(n.type==='take'){const r=take(S,G,n,I,ctx,p);if(r)o.v=r;}
- else if(n.type==='theme'){const d=themeData(S,n,I,ctx);if(d.ready&&n.p.seed){const t=S.tab[I.tab.id].m[p.i]||{};const fits=d.aud.includes(p.i)||d.words.filter(a=>(t[a[0]]||0)>=2).length>=3;const sn=seenOf(p);o.v={type:'post',values:fits?d.posts.filter(i=>!sn.has(i)):[],theme:true,fits};}}}
-const API={EV,ROW,FOLD,TYPES,BLOCKS,wordsOf,form,fullSec,eventsOf,timerRecs,record,take,run,themeData,seeds,tabOf};
+function run(S,G,n,I,o,ctx,p,R){
+ if(n.type==='table'){if(colsOf(G,n.id).length){tableData(S,G,n.id);o.tab={id:n.id,type:'tab'};}}
+ else if(n.type==='sum')summary(S,G,n,I,o,ctx,p,R);
+ else if(n.type==='theme'){const d=themeData(S,G,n,I,ctx,R);if(d.ready&&n.p.seed){const t=d.m[p.i]||{};const fits=d.aud.includes(p.i)||d.words.filter(a=>(t[a[0]]||0)>=2).length>=3;const sn=new Set(p.seen||[]);o.v={type:'post',values:fits?d.posts.filter(i=>!sn.has(i)):[],theme:true,fits};}}}
+const API={EV,CMD,COL,SW,FN,WHERE,KEYS,TYPES,BLOCKS,NAMES,wordsOf,form,fullSec,eventsOf,colsFor,colsOf,outCols,addCols,insFor,label,aggKey,source,writers,tableData,rawRows,record,run,themeData,seeds};
 if(typeof module!=='undefined')module.exports=API;else root.Tools=API;})(typeof window!=='undefined'?window:globalThis);

@@ -1,13 +1,13 @@
 (function(){
 const M=window.Sim,Fun=window.Fun,$=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
-const KEY='lentaos95-tools-1',NS='http://www.w3.org/2000/svg';
+const KEY='lentaos2000-tools-2',NS='http://www.w3.org/2000/svg';
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const num=n=>Math.round(n).toLocaleString('ru-RU');
 const dur=s=>s<60?Math.round(s)+' с':s<3600?Math.floor(s/60)+' мин '+Math.floor(s%60)+' с':Math.floor(s/3600)+' ч '+Math.floor(s%3600/60)+' мин';
 const dec=v=>String(Math.round(v*10)/10).replace('.',',');
-const COLOR={all:'#3556a8',signal:'#8c4bd6',match:'#1673c9',lists:'#d97b0a',rank:'#178f52',feed:'#c4427f',timer:'#0f8a8a',event:'#b8462e',table:'#5b6b1f',take:'#7a4a12',theme:'#a02c8c',show:'#44546a'};
-const T=M.Tl,WIRE={posts:'#47a3ff',sig:'#b57bff',rec:'#2fc56a',tab:'#f0a02a'},PV={posts:'posts',sig:'sig',rec:'rec',tab:'tab'};
-const NOTE={timer:'Идёт отдельно у каждого человека. Выбери, по какому событию телефона запустить и по какому остановить. На выходе замеры в секундах.',event:'Отмечает случай, когда на телефоне человека что-то произошло. Каждая отметка помнит, с каким постом это было.',table:'Хранит то, что в неё пришло. Реши, что считать строкой и что делать, когда в строку пришло новое. Пока таблицы нет на поле, ничего не запоминается. Смена настроек стирает записанное.',take:'Достаёт из таблицы то, что нужно. Настройки зависят от того, какая таблица подключена.',theme:'Берёт слово-зацепку, находит людей, у кого оно чаще обычного, и собирает слова, характерные для всей этой группы. Лишнее слово убирается нажатием. Посты темы идут только тем, кому эти слова близки.',show:'Показывает значение в профиле человека. По профилям проверяются первые испытания с приборами.',all:'Все свежие посты сети. Отсюда начинается любая лента.',signal:'Берёт из одного источника то, что сеть знает ИМЕННО про этого человека.',match:'Делит посты: совпавшие со значениями и все остальные.',lists:'«смешать» берёт по одному из каждого списка по очереди. «подряд» ставит сначала весь первый, потом весь второй. «убрать» вычитает из первого всё, что есть во втором.',rank:'Даёт постам баллы за совпадения и ставит лучшие наверх. Вес −3…+3: минус опускает.',feed:'То, что увидит человек.'};
+const COLOR={all:'#3556a8',signal:'#8c4bd6',match:'#1673c9',lists:'#d97b0a',rank:'#178f52',feed:'#c4427f',when:'#b8462e',table:'#5b6b1f',sum:'#7a4a12',theme:'#a02c8c',show:'#44546a'};
+const T=M.Tl,WIRE={posts:'#47a3ff',sig:'#b57bff',rec:'#2fc56a',tab:'#f0a02a'},PV={posts:'posts',sig:'sig',tab:'tab'};
+const NOTE={when:'Выбери действие пользователя и перечисли команды. Они выполняются сверху вниз, отдельно у каждого человека. Секундомер с нуля запускает «запустить», замирает на «остановить». Одна команда записи — одна строка в таблице (если пишешь слова, то по строке на каждое слово).',table:'Хранит строки так, как их записали. Считать и объединять умеет «Сводка». Если поменять команды, которые пишут в таблицу, она начнётся заново. На человека хранятся последние 150 строк.',sum:'Берёт строки, отбирает нужные, объединяет одинаковые по выбранному полю и считает столбцы. Свой столбец делит одно на другое. Наружу можно выдать любой столбец.',theme:'Берёт слово-зацепку, находит людей, у кого оно чаще обычного, и собирает слова, которые эта группа лайкает чаще, чем все остальные. Лишнее слово убирается нажатием. Посты темы идут только тем, кому эти слова близки.',show:'Показывает значение в профиле человека. По профилям проверяются первые испытания с приборами.',all:'Все свежие посты сети. Отсюда начинается любая лента.',signal:'Берёт из одного источника то, что сеть знает ИМЕННО про этого человека.',match:'Делит посты: совпавшие со значениями и все остальные.',lists:'«смешать» берёт по одному из каждого списка по очереди. «подряд» ставит сначала весь первый, потом весь второй. «убрать» вычитает из первого всё, что есть во втором.',rank:'Даёт постам баллы за совпадения и ставит лучшие наверх. Вес −3…+3: минус опускает.',feed:'То, что увидит человек.'};
 let F,rateFor=null,S,G,V={x:60,y:60,z:.9},files=[],fileSeq=0,page='work',who=0,speed=1,paused=false,last=null,armed=null,drag=null,snap=null,fileOpen=null,delArm=null,chat=0,saveAt=0,hidden=false;
 // ——— имена
 const NAMES=['Аня','Борис','Вера','Глеб','Даша','Егор','Жанна','Захар','Инна','Костя','Лена','Марк','Нина','Олег','Поля','Рома','Света','Тимур','Уля','Фёдор','Юля','Яков','Алиса','Матвей'];
@@ -19,7 +19,7 @@ const district=v=>M.DISTRICTS[v%10]+' ('+M.CITIES[v/10|0]+')';
 function valName(type,v){return type==='city'?M.CITIES[v]:type==='district'?district(v):type==='topic'?M.TOPICS[v]:type==='author'?author(v):type==='comm'?comm(v):v===null?'вне сезона':String(v);}
 function sigText(s,max){if(!s)return'—';if(!s.values.length)return'пусто';if(s.type==='post')return'номера постов: '+s.values.length+' шт.';const l=[...new Set(s.values.map(v=>valName(s.type,v)))];return l.slice(0,max||6).join(', ')+(l.length>(max||6)?'…':'');}
 // ——— сохранение
-function save(){try{localStorage.setItem(KEY,JSON.stringify({S,G,V,files,fileSeq,who,F}));}catch(e){}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify({S,G,V,files,fileSeq,who,F}));save.bad=false;}catch(e){if(!save.bad){save.bad=true;toast('Игра не сохранилась','Браузер не принял запись: '+e.name);}}}
 const note=(t,d)=>Fun.log(F,t,S.quest,d);
 function fresh(){F=Fun.create();S=M.init(1+(Math.random()*1e6|0));G=M.start();V={x:60,y:60,z:.95};files=[];fileSeq=0;who=0;}
 function load(){try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&d.S&&d.G){({S,G,V,files,fileSeq,who}=d);F=d.F||Fun.create();return true;}}catch(e){}return false;}
@@ -29,7 +29,7 @@ const node=id=>G.nodes.find(n=>n.id===id);
 const nel=id=>document.querySelector(`.node[data-id="${id}"]`);
 function addNode(type,p,x,y){if(type==='feed'&&G.nodes.some(n=>n.type==='feed')){toast('Лента уже на поле','Она нужна одна.');return;}
  const st=$('#stage').getBoundingClientRect();if(x===undefined){x=(st.width*.4-V.x)/V.z;y=(st.height*.25-V.y)/V.z;while(G.nodes.some(n=>Math.abs(n.x-x)<40&&Math.abs(n.y-y)<40)){x+=45;y+=45;}}
- remember();const n={id:'n'+(G.seq++),type,x:Math.round(x),y:Math.round(y),lv:0,p:{...(M.B[type].p||{}),...(p||{})}};G.nodes.push(n);note('add',n.id);sound('add');changed();return n;}
+ remember();const n={id:'n'+(G.seq++),type,x:Math.round(x),y:Math.round(y),lv:0,p:{...JSON.parse(JSON.stringify(M.B[type].p||{})),...(p||{})}};if(type==='table')n.p.num=tableNum();G.nodes.push(n);note('add',n.id);sound('add');changed();return n;}
 function delNode(id){const n=node(id);remember(n.spent);sound('del');note('del',id);if(n.spent){S.money+=n.spent;toast('Деньги вернулись','+'+num(n.spent)+' ₽ за прокачку блока');}G.nodes=G.nodes.filter(m=>m!==n);G.wires=G.wires.filter(w=>w[0]!==id&&w[2]!==id);changed();}
 function changed(){armed=null;render();update();save();}
 const ownedList=()=>M.SOURCES.filter(s=>S.src[s.id]);
@@ -45,17 +45,18 @@ function render(){const w=$('#world');w.querySelectorAll('.node').forEach(e=>e.r
     if(n.type==='rank'&&t==='sig'){const from=wire&&node(wire[0]);lab=from?(from.p.src?M.SRC[from.p.src].name:from.type==='signal'?'источник не выбран':M.B[from.type].title):'+ ещё «за что баллы»';if(wire){const v=M.weight(n,id);wt=`<span class="wt"><button data-w="${id}" data-d="-0.5">−</button><i>${v>0?'+':''}${dec(v)}</i><button data-w="${id}" data-d="0.5">+</button></span>`;}}
     return`<div class="port in${wire?'':' free'}" data-port="${id}" data-dir="in"><b style="--pc:var(--${PV[t]})"></b><span class="nm">${esc(lab)}</span>${wt}</div>`;}).join('');
   const outs=M.B[n.type].outs.map(([id,label,t])=>`<div class="port out" data-port="${id}" data-dir="out"><span>${label}</span><b style="--pc:var(--${PV[t]})"></b></div>`).join('');
-  d.innerHTML=`<header title="${esc(NOTE[n.type])}"><span>${M.B[n.type].title}</span><button data-act="help">?</button><button data-act="del">×</button></header>${set}<div class="ports">${ins}${outs}</div><div class="live"></div>${M.CAPPED.includes(n.type)?'<button class="up" data-act="up"></button>':''}`;
+  d.innerHTML=`<header title="${esc(NOTE[n.type])}"><span>${titleOf(n)}</span><button data-act="help">?</button><button data-act="del">×</button></header>${set}<div class="ports">${ins}${outs}</div><div class="live"></div>${M.CAPPED.includes(n.type)?'<button class="up" data-act="up"></button>':''}`;
   w.append(d);}
  $('#empty').style.display=G.nodes.length?'none':'';drawWires();applyView();}
 function portPos(id,port,dir){const el=nel(id),b=el&&el.querySelector(`.port[data-port="${port}"][data-dir="${dir}"] b`);if(!b)return null;let x=b.offsetLeft+7,y=b.offsetTop,e=b.offsetParent;while(e&&e!==el){x+=e.offsetLeft;y+=e.offsetTop;e=e.offsetParent;}const n=node(id);return[n.x+x,n.y+y];}
 const curve=(a,b)=>{const k=Math.max(50,Math.abs(b[0]-a[0])*.45);return`M${a[0]} ${a[1]}C${a[0]+k} ${a[1]} ${b[0]-k} ${b[1]} ${b[0]} ${b[1]}`;};
 function drawWires(temp){const s=$('#wires');s.textContent='';G.wires.forEach((w,i)=>{const a=portPos(w[0],w[1],'out'),b=portPos(w[2],w[3],'in');if(!a||!b)return;const g=document.createElementNS(NS,'g'),color=WIRE[portType(node(w[0]),w[1],'out')];g.innerHTML=`<path class="l" stroke="${color}" d="${curve(a,b)}"/><path class="h" data-wire="${i}" d="${curve(a,b)}"><title>убрать провод</title></path>`;s.append(g);});
- if(temp){const p=document.createElementNS(NS,'path');p.setAttribute('d',curve(temp[0],temp[1]));p.setAttribute('stroke','#fff');p.setAttribute('stroke-width','2');p.setAttribute('stroke-dasharray','6 5');s.append(p);}}
+ for(const n of G.nodes){if(n.type!=='when')continue;for(const c of n.p.cmds||[]){if(c.c!=='write')continue;const a=nel(n.id),b=nel(c.t),m=node(c.t);if(!a||!b||!m)continue;const g=document.createElementNS(NS,'path');g.setAttribute('class','l writes');g.setAttribute('d',curve([n.x+a.offsetWidth,n.y+14],[m.x,m.y+14]));s.append(g);}}
+ if(temp){const p=document.createElementNS(NS,'path');(NS,'path');p.setAttribute('d',curve(temp[0],temp[1]));p.setAttribute('stroke','#fff');p.setAttribute('stroke-width','2');p.setAttribute('stroke-dasharray','6 5');s.append(p);}}
 function applyView(){$('#world').style.transform=`translate(${V.x}px,${V.y}px) scale(${V.z})`;}
 function fit(){if(!G.nodes.length)return;const st=$('#stage').getBoundingClientRect();let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const n of G.nodes){const e=nel(n.id);x0=Math.min(x0,n.x);y0=Math.min(y0,n.y);x1=Math.max(x1,n.x+e.offsetWidth);y1=Math.max(y1,n.y+e.offsetHeight);}
  V.z=Math.max(.2,Math.min(1.1,(st.width-60)/(x1-x0),(st.height-130)/(y1-y0)));V.x=(st.width-(x1-x0)*V.z)/2-x0*V.z;V.y=44-y0*V.z;applyView();}
-function tidy(){const depth={},d=id=>{if(depth[id]!==undefined)return depth[id];depth[id]=0;return depth[id]=Math.max(0,...G.wires.filter(w=>w[2]===id).map(w=>d(w[0])+1));};G.nodes.forEach(n=>d(n.id));
+function tidy(){const depth={},d=id=>{if(depth[id]!==undefined)return depth[id];depth[id]=0;const wr=G.nodes.filter(m=>m.type==='when'&&(m.p.cmds||[]).some(c=>c.c==='write'&&c.t===id)).map(m=>d(m.id)+1);return depth[id]=Math.max(0,...wr,...G.wires.filter(w=>w[2]===id).map(w=>d(w[0])+1));};G.nodes.forEach(n=>d(n.id));
  // источники ставим рядом с тем блоком, куда они ведут
  for(const n of G.nodes)if(n.type==='signal'){const to=G.wires.filter(w=>w[0]===n.id).map(w=>depth[w[2]]);if(to.length)depth[n.id]=Math.max(0,Math.min(...to)-1);}
  const cols={};for(const n of G.nodes)(cols[depth[n.id]]=cols[depth[n.id]]||[]).push(n);let x=0;for(const k of Object.keys(cols).sort((a,b)=>a-b)){let y=0,wd=0;cols[k].sort((a,b)=>(a.type==='signal')-(b.type==='signal')||a.y-b.y);for(const n of cols[k]){const e=nel(n.id);n.x=x;n.y=y;y+=e.offsetHeight+16;wd=Math.max(wd,e.offsetWidth);}x+=wd+90;}render();update();fit();save();}
@@ -77,48 +78,78 @@ addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-drag.sx,dy
 addEventListener('pointerup',e=>{const d=drag;drag=null;if(!d)return;if(d.kind==='wire'&&d.moved){const t=document.elementFromPoint(e.clientX,e.clientY),p=t&&t.closest('.port');arm(null);if(p)join(d.ref,portRef(p));drawWires();}else if(d.kind!=='wire')save();});
 $('#stage').addEventListener('wheel',e=>{if(e.target.closest('#drawer'))return;e.preventDefault();const r=$('#stage').getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top,z=Math.max(.2,Math.min(1.5,V.z*(e.deltaY<0?1.1:.9)));V.x=mx-(mx-V.x)*z/V.z;V.y=my-(my-V.y)*z/V.z;V.z=z;applyView();},{passive:false});
 $('#world').addEventListener('click',e=>{const el=e.target.closest('.node');if(!el)return;const n=node(el.dataset.id),b=e.target.closest('button');if(!b)return;
+ if(b.dataset.cdel||b.dataset.coldel||b.dataset.agdel){toolClick(n,b.dataset);return;}
  if(b.dataset.cut){remember();n.p.cut=[...String(n.p.cut||'').split(',').filter(Boolean),b.dataset.cut].join(',');note('set');changed();return;}if(b.dataset.back){remember();n.p.cut='';changed();return;}
   if(b.dataset.act==='del')delNode(n.id);else if(b.dataset.act==='help')toast(M.B[n.type].title,NOTE[n.type]+(n.type==='signal'&&n.p.src?' '+M.SRC[n.p.src].help:''));
  else if(b.dataset.act==='up'){if(M.upgrade(S,G,n.id)){sound('buy');note('buy','block');update();save();}}
  else if(b.dataset.mode){remember();n.p.mode=b.dataset.mode;note('set');changed();}
  else if(b.dataset.w){const k='w'+b.dataset.w.slice(1);n.p[k]=Math.max(-3,Math.min(3,M.weight(n,b.dataset.w)+ +b.dataset.d));note('set');changed();}});
-$('#world').addEventListener('change',e=>{const k=e.target.dataset.set;if(!k)return;const n=node(e.target.closest('.node').dataset.id);n.p[k]=k==='src'||(T.TYPES.includes(n.type)&&k!=='top')?e.target.value:+e.target.value;if(n.type==='theme'&&k==='seed')n.p.cut='';note('set');changed();});
+$('#world').addEventListener('change',e=>{if(e.target.dataset.cmd||e.target.dataset.ag){toolChange(e.target);return;}const k=e.target.dataset.set;if(!k)return;const n=node(e.target.closest('.node').dataset.id);n.p[k]=k==='src'||(T.TYPES.includes(n.type)&&k!=='top'&&k!=='min')?e.target.value:+e.target.value;if(n.type==='theme'&&k==='seed')n.p.cut='';note('set');changed();});
 // ——— приборы
 const opt=(list,cur,empty)=>(empty&&!cur?`<option value="">${empty}</option>`:'')+list.map(([v,t])=>`<option value="${v}"${String(cur)===String(v)?' selected':''}>${esc(t)}</option>`).join('');
 const sel=(k,label,list,cur,empty)=>`<label>${label}<select data-set="${k}">${opt(list,cur,empty)}</select></label>`;
 const evs=Object.entries(T.EV);
+const tableNum=()=>1+Math.max(0,...G.nodes.filter(n=>n.type==='table').map(n=>n.p.num||0));
+const titleOf=n=>n.type==='table'?'Таблица '+n.p.num:M.B[n.type].title;
+// среднее — награда за первое задание с приборами: сначала его надо посчитать самому
+const AVGQ=M.QUESTS.findIndex(q=>q.id==='t_online'),avgOpen=()=>S.quest>AVGQ;
+const pick=(attr,list,cur,empty)=>`<select ${attr}>${opt(list,cur,empty)}</select>`;
+function whenSet(n){const p=n.p,tables=G.nodes.filter(m=>m.type==='table');let h=sel('ev','Действие пользователя',evs,p.ev,'— выбери —');if(!p.ev)return h;
+ h+='<ol class="cmds">'+(p.cmds||[]).map((c,i)=>{const x=`<button class="x" data-cdel="${i+1}" title="убрать команду">×</button>`;
+  if(c.c!=='write')return`<li><div class="cl"><span>${T.CMD[c.c]}</span>${pick(`data-cmd="n" data-i="${i}" class="short"`,[[1,'1'],[2,'2'],[3,'3']],c.n||1)}${x}</div></li>`;
+  const can=T.colsFor(p.ev);return`<li><div class="cl"><span>записать строку в</span>${pick(`data-cmd="t" data-i="${i}"`,[...tables.map(t=>[t.id,'таблицу '+t.p.num]),['new','+ новую таблицу']],c.t,'— выбери —')}${x}</div><div class="cols">${(c.cols||[]).map(k=>`<button data-coldel="${i}:${k}" class="${can.includes(k)?'':'bad'}" title="убрать столбец">${T.COL[k]} ×</button>`).join('')}${pick(`data-cmd="col" data-i="${i}" class="addcol"`,can.filter(k=>!(c.cols||[]).includes(k)).map(k=>[k,k==='word'?'слова поста (по строке на слово)':T.COL[k]]),'','+ столбец')}</div></li>`;}).join('')+'</ol>';
+ return h+pick('data-cmd="add" class="addcmd"',Object.entries(T.CMD),'','+ команда');}
+function sumSet(n){const p=n.p,src=T.source(G,n.id,'tab');if(!src)return'<p class="dim">Подключи таблицу ко входу «откуда строки».</p>';const inp=T.outCols(G,src);if(!inp.length)return'<p class="dim">В этой таблице пока нет столбцов: в неё никто не пишет.</p>';
+ const lab=k=>T.label(k),keys=T.KEYS.filter(k=>inp.includes(k)).map(k=>[k,k==='id'?'ID человека':lab(k)]),nums=inp.filter(k=>k!=='id'&&k!=='name'&&k!=='word'&&k!=='post'),fns=Object.entries(T.FN).filter(([f])=>f==='count'||nums.length).filter(([f])=>f!=='avg'||avgOpen());
+ let h=sel('where','Какие строки взять',Object.entries(T.WHERE),p.where)+sel('by','Объединить строки по',[['','не объединять'],...keys],p.by);if(p.by)h+=sel('by2','и ещё по',[['','—'],...keys.filter(k=>k[0]!==p.by)],p.by2);
+ h+='<div class="lb">Что посчитать</div><ol class="cmds">'+(p.aggs||[]).map((a,i)=>`<li><div class="cl">${pick(`data-ag="f" data-i="${i}"`,fns,a.f)}${a.f==='count'?'<span></span>':pick(`data-ag="col" data-i="${i}"`,nums.map(k=>[k,lab(k)]),a.col,'— чего —')}<button class="x" data-agdel="${i+1}">×</button></div></li>`).join('')+'</ol>'+pick('data-ag="add" class="addcmd"',fns,'','+ столбец');
+ const cols=T.outCols(G,n),have=cols.filter(k=>k!=='calc'&&!T.KEYS.includes(k)&&k!=='name'),all=[...have,...T.addCols(G,n)];
+ if(all.length)h+=`<div class="lb">Свой столбец: одно ÷ другое</div><div class="cl">${pick('data-set="a"',[['','—'],...all.map(k=>[k,lab(k)])],p.a)}<span>÷</span>${pick('data-set="b"',[['','—'],...all.map(k=>[k,lab(k)])],p.b)}</div>`;
+ if((p.aggs||[]).some(a=>a.f==='count'))h+=sel('min','Убрать редкое: «сколько раз» не меньше',[[0,'не убирать'],[2,'2'],[3,'3'],[5,'5']],p.min);
+ const sortable=cols.filter(k=>k!=='name'&&!T.KEYS.includes(k));if(sortable.length)h+=sel('sort','Сначала где больше',[['','не важно'],...sortable.map(k=>[k,lab(k)])],p.sort);
+ h+=sel('top','Оставить строк',[[999,'все'],[5,'5'],[6,'6'],[20,'20'],[40,'40']],p.top);
+ const outs=[...cols.filter(k=>k!=='name').map(k=>[k,k==='post'?'посты (список)':k==='id'?'людей (список ID)':k==='word'?'слова (список)':'число из первой строки: '+lab(k)]),...(cols.includes('word')?[['words','посты, где есть эти слова']]:[])];
+ return h+sel('out','Выдать наружу',[['','ничего'],...outs],p.out);}
 function toolSet(n){const p=n.p;let h='';
- if(n.type==='timer')h=sel('on','Запустить, когда',evs,p.on,'— выбери —')+sel('off','Остановить, когда',evs,p.off,'— выбери —')+'<div class="clock"><i></i></div>';
- if(n.type==='event')h=sel('ev','Отметить, когда',evs,p.ev,'— выбери —');
- if(n.type==='table'){h=sel('row','Строка — это',Object.entries(T.ROW),p.row,'— выбери —');if(p.row==='person'||p.row==='pair')h+=sel('how','Пришло новое',[['new','дописать рядом'],['add','прибавить'],['last','заменить']],p.how);}
- if(n.type==='take'){const t=M.tableOf(G,n.id,'tab'),row=t&&t.p.row;if(!row)h='<p class="dim">Подключи таблицу с выбранной строкой.</p>';
-  else if(row==='person')h=sel('fold','Записи этого человека свернуть в',Object.entries(T.FOLD),p.fold,'— выбери —');
-  else if(row==='pair'){h=sel('q','Что взять',[['mine','посты из моих строк'],['who','кто отмечал эти посты'],['theirs','что ещё отмечали эти люди']],p.q);if(p.q==='mine')h+=sel('ord','Сначала',[['v','где число больше'],['r','где число ÷ длину поста больше']],p.ord);h+=sel('top','Взять',[[5,'5 лучших'],[6,'6 лучших'],[20,'20 лучших'],[40,'40 лучших'],[999,'все']],p.top);}
-  else if(row==='pword')h=sel('top','Найти постов по словам',[[20,'20'],[40,'40'],[60,'60']],p.top===5?20:p.top);
-  else h='<p class="dim">Эту таблицу подключают к другому «Взять», на вход «делить на».</p>';}
- if(n.type==='theme'){const list=T.seeds(S,G,n);if(p.seed&&!list.includes(p.seed))list.unshift(p.seed);h=`<label>Название<input data-set="name" maxlength="22" placeholder="придумай сам" value="${esc(p.name||'')}"></label>`+sel('seed','Слово-зацепка',list.map(k=>[k,T.form(S,k)]),p.seed,list.length?'— выбери —':'— мало записей —')+'<div class="chips"></div>';}
- return`<div class="set tool">${h}</div>`;}
+ if(n.type==='when')h=whenSet(n);
+ if(n.type==='sum')h=sumSet(n);
+ if(n.type==='theme'){const list=T.seeds(S,G,n,last||M.runFor(S,G,S.people[who]));if(p.seed&&!list.includes(p.seed))list.unshift(p.seed);h=`<label>Название<input data-set="name" maxlength="22" placeholder="придумай сам" value="${esc(p.name||'')}"></label>`+sel('seed','Слово-зацепка',list.map(k=>[k,T.form(S,k)]),p.seed,list.length?'— выбери —':'— мало записей —')+'<div class="chips"></div>';}
+ return h?`<div class="set tool">${h}</div>`:'';}
+function toolChange(el){const n=node(el.closest('.node').dataset.id),i=+el.dataset.i,v=el.value;if(!v)return;remember();
+ if(el.dataset.cmd){const k=el.dataset.cmd;n.p.cmds=n.p.cmds||[];
+  if(k==='add')n.p.cmds.push(v==='write'?{c:'write',t:(G.nodes.find(m=>m.type==='table')||{}).id||'',cols:[]}:{c:v,n:1});
+  else if(k==='n')n.p.cmds[i].n=+v;else if(k==='col')n.p.cmds[i].cols.push(v);
+  else if(v==='new'){const t={id:'n'+(G.seq++),type:'table',x:n.x+330,y:n.y,lv:0,p:{num:tableNum()}};while(G.nodes.some(m=>Math.abs(m.x-t.x)<200&&Math.abs(m.y-t.y)<150))t.y+=170;G.nodes.push(t);n.p.cmds[i].t=t.id;}
+  else n.p.cmds[i].t=v;}
+ else{n.p.aggs=n.p.aggs||[];if(el.dataset.ag==='add'){const col=T.outCols(G,T.source(G,n.id,'tab')).filter(k=>!['id','name','word','post'].includes(k))[0]||'';n.p.aggs.push({f:v,col});}else n.p.aggs[i][el.dataset.ag]=v;}
+ note('set');changed();}
+function toolClick(n,d){remember();if(d.cdel)n.p.cmds.splice(d.cdel-1,1);else if(d.agdel)n.p.aggs.splice(d.agdel-1,1);else{const[i,k]=d.coldel.split(':');n.p.cmds[i].cols=n.p.cmds[i].cols.filter(c=>c!==k);}note('set');changed();}
 const shortPost=id=>{const x=S.posts.find(x=>x.id===id);if(!x)return null;const t=x.text.replace(/\s+/g,' ');return t.length>30?t.slice(0,29)+'…':t;};
-const rowsHTML=l=>`<table class="mini">${l.map(r=>`<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td></tr>`).join('')}</table>`;
-function sigHTML(v){if(!v)return'';if(v.type==='num')return v.values.length?`<span class="big">${v.values[0]}</span>`:'записей пока нет';if(v.type==='note')return esc(v.text);
- if(v.type==='man')return v.values.length?'люди: '+v.values.slice(0,4).map(i=>esc(person(S.people[i]))+(v.score?' ('+v.score[v.values.indexOf(i)]+')':'')).join(', ')+(v.values.length>4?' и ещё '+(v.values.length-4):''):'никого не нашлось';
+const cell=(k,v)=>{if(v===undefined||v===null)return'—';const c=k.replace(/^(2\.)?((sum|max|last|avg|count):)?/,'');if(k==='id')return'#'+S.people[v].no;if(k==='post'){const t=shortPost(v);return t?(t.length>18?t.slice(0,17)+'…':t):'пост №'+v;}if(k==='word')return T.form(S,v);if(k==='calc')return dec(Math.round(v*100)/10);if(typeof v==='number')return String(Math.round(v));return String(v);};
+const calcCell=v=>v===undefined?'—':String(v>=10?Math.round(v):Math.round(v*100)/100).replace('.',',');
+const headShort=k=>k==='len'?'длина, с':k==='calc'?'своё':k.startsWith('2.')?'вторая':T.label(k).replace('секундомер ','сек. ').replace('сумма: ','Σ ').replace('самое большое: ','макс. ').replace('последнее: ','посл. ').replace('среднее: ','средн. ').replace('сколько раз','раз');
+const grid=(cols,rows)=>`<table class="grid"><tr>${cols.map(k=>`<th>${esc(headShort(k))}</th>`).join('')}</tr>${rows.map(r=>`<tr>${cols.map(k=>`<td>${esc(k==='calc'?calcCell(r[k]):cell(k,r[k]))}</td>`).join('')}</tr>`).join('')}</table>`;
+function sigHTML(v){if(!v)return'';if(v.type==='num')return v.values.length?`<span class="big">${String(v.values[0]).replace('.',',')}</span>`:'записей пока нет';if(v.type==='note')return esc(v.text);
+ if(v.type==='man')return v.values.length?'люди: '+v.values.slice(0,4).map(i=>esc(person(S.people[i]))).join(', ')+(v.values.length>4?' и ещё '+(v.values.length-4):''):'никого не нашлось';
+ if(v.type==='word')return v.values.length?'<div class="wd">'+v.values.slice(0,10).map(k=>`<span>${esc(T.form(S,k))}</span>`).join('')+'</div>слов: '+v.values.length:'слов нет';
  const first=v.values.map(shortPost).filter(Boolean).slice(0,3);return(v.words?`<div class="wd">${v.words.slice(0,10).map(k=>`<span>${esc(T.form(S,k))}</span>`).join('')}</div>`:'')+`постов: ${v.values.length}`+first.map(t=>`<div class="pl">${esc(t)}</div>`).join('');}
+// какие строки таблицы показывать: сначала выбранного человека
+function tableLive(n,p){const cols=T.colsOf(G,n.id);if(!cols.length)return['в таблицу никто не пишет: добавь команду «записать строку» в блоке «Когда»',true];const t=S.tab&&S.tab[n.id];if(!t||!t.n)return['пусто: ждём первые строки',false];
+ const keys=t.m[p.i]?[p.i]:Object.keys(t.m).slice(0,1),own=T.rawRows(S,t,keys,cols.includes('word')),total=Object.values(t.m).reduce((a,l)=>a+l.length,0);
+ return[(t.m[p.i]?`<b>Строки про ${esc(NAMES[p.i%24])}, свежие внизу:</b>`:'')+grid(cols,own.slice(-5))+`хранится строк: ${total}`+(cols.includes('word')?' (слова поста раскрываются по одному)':''),false];}
 function toolLive(n,r,p){const who_=esc(NAMES[p.i%24]);
- if(n.type==='timer'){if(!n.p.on||!n.p.off)return['выбери, когда запускать и останавливать',true];const f=M.feedFor(S,G,p),v=M.visit(S,p,f.list,false),l=T.timerRecs(n,T.eventsOf(v));return[l.length?`за последний заход замеров: ${l.length}, например ${l.slice(0,4).map(x=>x.v+' с').join(', ')}`:'в этом заходе секундомер ни разу не остановился',false];}
- if(n.type==='event')return n.p.ev?['отмечает: '+T.EV[n.p.ev],false]:['выбери событие',true];
- if(n.type==='table'){if(!n.p.row)return['выбери, что считать строкой',true];if(!G.wires.some(w=>w[2]===n.id))return['подключи, что записывать',true];const t=S.tab&&S.tab[n.id];if(!t||!t.n)return['пусто: ждём первые записи',false];
-  if(n.p.row==='person'){const l=Object.keys(t.m),show=[p.i,...l.map(Number).filter(i=>i!==p.i)].slice(0,4);return[rowsHTML(show.map(i=>{const v=t.m[i];return[(i===p.i?'▶ ':'')+person(S.people[i]),v===undefined?'—':Array.isArray(v)?v.slice(-5).join(' · '):String(v)];}))+`строк: ${l.length}`,false];}
-  if(n.p.row==='pair'){const m=t.m[p.i]||{},l=Object.entries(m).slice(-4).reverse();return[`<b>${who_}:</b>`+rowsHTML(l.map(([id,[v,len]])=>[shortPost(+id)||'пост №'+id+' (уже ушёл)',(Array.isArray(v)?v.join(' · '):v)+(t.rec==='sec'?' с из '+len:'')]))+`строк у него: ${Object.keys(m).length}`,false];}
-  const m=n.p.row==='word'?t.m:t.m[p.i]||{},l=Object.entries(m).sort((a,b)=>b[1]-a[1]);return[(n.p.row==='pword'?`<b>${who_}:</b>`:'<b>у всех:</b>')+rowsHTML(l.slice(0,5).map(([k,v])=>[T.form(S,k),v]))+`разных слов: ${l.length}`,false];}
- if(n.type==='take'){if(!r.in.tab)return['подключи таблицу',true];if(!r.out.v)return[M.insOf(G,n).some(i=>i[0]==='of')&&!r.in.of?'подключи «о ком / о чём»':'выбери настройку',true];return[sigHTML(r.out.v),false];}
- if(n.type==='theme'){if(!r.in.tab||!r.in.base)return['нужны две таблицы слов',true];if(!n.p.seed)return['выбери слово-зацепку',true];const v=r.out.v;if(!v)return['в таблицах не те строки: нужна «человек и слово» и «слово (у всех вместе)»',true];return[(v.fits?`${who_} из этой аудитории. Постов темы для него: ${v.values.length}`:`${who_} не из этой аудитории: ему эти посты не идут`)+v.values.map(shortPost).filter(Boolean).slice(0,3).map(t=>`<div class="pl">${esc(t)}</div>`).join(''),false];}
+ if(n.type==='when'){if(!n.p.ev)return['выбери действие пользователя',true];const c=n.p.cmds||[];if(!c.length)return['добавь команду',true];const w=c.find(c=>c.c==='write'&&(!node(c.t)||!(c.cols||[]).some(k=>T.colsFor(n.p.ev).includes(k))));if(w)return[!node(w.t)?'выбери, в какую таблицу писать':'добавь в строку хотя бы один столбец',true];const bad=c.some(c=>c.c==='write'&&c.cols.some(k=>!T.colsFor(n.p.ev).includes(k)));return bad?['зачёркнутые столбцы в этом действии пустые: тут нет поста',true]:['работает у каждого человека',false];}
+ if(n.type==='table')return tableLive(n,p);
+ if(n.type==='sum'){if(!r.in.tab)return['подключи таблицу',true];const t=r.out.tab;if(!t)return[r.out.why||'настрой блок',true];const cols=T.outCols(G,n),rows=t.rows||[];let h=rows.length?grid(cols,rows.slice(0,5))+(t.total>5?`строк: ${t.total}`:''):'ни одной строки';
+  if(n.p.out)h+=`<div class="outv"><b>Наружу:</b> ${r.out.v?sigHTML(r.out.v):'—'}</div>`;return[h,false];}
+ if(n.type==='theme'){if(!r.in.tab)return['подключи таблицу лайков с ID и словами',true];if(!n.p.seed)return['выбери слово-зацепку',true];const v=r.out.v;if(!v)return['в таблице должны быть столбцы ID и слово',true];return[(v.fits?`${who_} из этой аудитории. Постов темы для него: ${v.values.length}`:`${who_} не из этой аудитории: ему эти посты не идут`)+v.values.map(shortPost).filter(Boolean).slice(0,3).map(t=>`<div class="pl">${esc(t)}</div>`).join(''),false];}
  const v=r.in.v;return v?[`<b>Профиль: ${esc(person(p))}</b><br>`+sigHTML(v),false]:['подключи, что показать',true];}
 // слова темы и список зацепок обновляются на ходу
-function toolRefresh(){for(const n of G.nodes){if(n.type!=='theme')continue;const el=nel(n.id);if(!el)continue;const d=T.themeData(S,n,{tab:{id:(G.wires.find(w=>w[2]===n.id&&w[3]==='tab')||[])[0]},base:{id:(G.wires.find(w=>w[2]===n.id&&w[3]==='base')||[])[0]}},M.ctxOf(S));
+function toolRefresh(){for(const n of G.nodes){if(n.type!=='theme')continue;const el=nel(n.id);if(!el)continue;const d=T.themeData(S,G,n,{tab:{id:(G.wires.find(w=>w[2]===n.id&&w[3]==='tab')||[])[0]}},M.ctxOf(S),last);
   const box=el.querySelector('.chips'),h=d.words.map(a=>`<button data-cut="${a[0]}" title="убрать слово">${esc(T.form(S,a[0]))} ×</button>`).join('')+(n.p.cut?'<button data-back="1" class="back">вернуть убранные</button>':'');if(box&&box.dataset.h!==h){box.dataset.h=h;box.innerHTML=h;drawWires();}
-  const s=el.querySelector('select[data-set="seed"]');if(s&&document.activeElement!==s&&s.options.length<2){const l=T.seeds(S,G,n);if(l.length){s.innerHTML=opt(l.map(k=>[k,T.form(S,k)]),n.p.seed,'— выбери —');}}}}
+  const s=el.querySelector('select[data-set="seed"]');if(s&&document.activeElement!==s&&s.options.length<2){const l=T.seeds(S,G,n,last);if(l.length){s.innerHTML=opt(l.map(k=>[k,T.form(S,k)]),n.p.seed,'— выбери —');}}}}
 // ——— нижняя панель и источники
-const DOCK=['all','signal','match','lists','rank','feed','timer','event','table','take','theme','show'];
+const DOCK=['all','signal','match','lists','rank','feed','when','table','sum','theme','show'];
 $('#dock').innerHTML=DOCK.map(t=>`<button data-add="${t}" style="--c:${COLOR[t]}" title="${esc(NOTE[t])}">${t==='signal'?'Что известно':M.B[t].title}</button>`).join('')+'<button id="b-src" style="--c:#c99a00"><b>Источники и мощности</b></button>';
 $('#dock').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.id==='b-src'){$('#drawer').classList.toggle('on');b.classList.remove('new');drawer();}else{$('#drawer').classList.remove('on');addNode(b.dataset.add);}});
 const unlockAt={};M.QUESTS.forEach((q,i)=>{for(const t of q.unlock||[])unlockAt[t]=i;});
@@ -197,7 +228,7 @@ function update(){const ctx=M.ctxOf(S),p=S.people[who];last=M.runFor(S,G,p,ctx);
   live.innerHTML=t;live.classList.toggle('warn',warn);
   const up=el.querySelector('.up');if(up){const max=(n.lv||0)>=20,c=max?0:M.nodePrice(G,n);up.textContent=max?'ур. 20 — максимум':`▲ ${M.capOf(n)} → ${M.capOf(n,(n.lv||0)+1)} постов · ${num(c)} ₽`;up.disabled=max||S.money<c;up.classList.toggle('can',!max&&S.money>=c);up.classList.toggle('hot',!!jam);}}
 {const dg=diagnose();$$('.node').forEach(e=>e.classList.toggle('lost',!!dg&&e.dataset.id===dg.id));}
- dockState();toolRefresh();questPanel();markGuided();guide();
+ if(avgOpen()!==update.avg){const first=update.avg===undefined;update.avg=avgOpen();if(!first){render();setTimeout(update,0);}}dockState();toolRefresh();questPanel();markGuided();guide();
  const why=Object.entries(S.why).filter(e=>e[1]>=3).sort((a,b)=>b[1]-a[1]).slice(0,5),load=M.powerLoad(S,G),pc=M.powerCap(S);
  $('#why').innerHTML=(load>pc?`<div class="alarm">Перегрузка мощностей ${load} из ${pc}: купи серверы</div>`:'')+(why.length?why.map(([k,v])=>`<div class="why"><span>${(WHY[k]||[k])[0]}</span><div><u style="width:${v}%"></u></div><span>${Math.round(v)}%</span></div>`).join('')+(WHY[why[0][0]]?`<div class="advice">${WHY[why[0][0]][1]}</div>`:''):'<p class="dim">Пока нет данных.</p>');
  const feed=G.nodes.find(n=>n.type==='feed'),own=feed&&last[feed.id].in.posts?last[feed.id].in.posts.length:0;
