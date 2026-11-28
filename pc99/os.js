@@ -6,7 +6,7 @@ const KEY='lentaos99-pc-1';
 const IC=root.IC9;
 // ——— диск
 let D,seq;const SPECIAL={desk:'Рабочий стол',docs:'Мои документы',down:'Загрузки',pics:'Мои рисунки',bin:'Корзина'};
-function defaults(){seq=1;D={items:[],settings:{wall:0},browser:{url:'home://start'},guest:{},scores:{}};for(const id in SPECIAL)D.items.push({id,name:SPECIAL[id],type:'folder',parent:id==='desk'||id==='bin'?null:id==='pics'?'docs':'root',sys:true});
+function defaults(){seq=1;D={items:[],settings:{wall:7},browser:{url:'home://start'},guest:{},scores:{}};for(const id in SPECIAL)D.items.push({id,name:SPECIAL[id],type:'folder',parent:id==='desk'||id==='bin'?null:id==='pics'?'docs':'root',sys:true});
  const add=(o,x,y)=>D.items.push({id:'i'+(seq++),parent:'desk',x,y,...o});
  let y=8;const col=(x,list)=>{y=8;for(const o of list){add(o,x,y);y+=76;}};
  col(8,[{type:'app',app:'computer',name:'Мой компьютер'},{type:'app',app:'browser',name:'Интернет'},{type:'app',app:'maps',name:'Карты'},{type:'link',target:'docs',name:'Мои документы'},{type:'link',target:'down',name:'Загрузки'},{type:'link',target:'bin',name:'Корзина'}]);
@@ -76,8 +76,8 @@ function tidy(l){const out=[];for(const x of l){if(x===undefined)continue;if(x==
 function spaceMenu(folder,x,y){const make=[['Папку',()=>create({type:'folder',name:'Новая папка',x,y},folder)],['Текстовый файл',()=>create({type:'text',name:'Новый документ.txt',data:'',x,y},folder)]];
  if(folder==='bin')return[['Очистить корзину',()=>ask('Удалить всё из корзины?',()=>{kids('bin').forEach(k=>destroy(k.id));changed();})]];
  return[...(clip?[['Вставить',()=>paste(folder)],null]:[]),['Создать',make],...(folder==='desk'?[['Свойства экрана',screenProps]]:[]),folder==='desk'?['Выстроить значки',()=>{const l=kids('desk');l.forEach(i=>{i.x=-999;});for(const i of l)Object.assign(i,freeSpot());changed();}]:null,folder==='desk'?['Сменить фон',()=>{D.settings.wall=(D.settings.wall+1)%WALLS.length;wall();save();}]:null].filter(Boolean);}
-const WALL_NAMES=['Бирюзовый (обычный)','Синяя ночь','Болотные полосы','Чёрный','Сиреневый вечер','Клетка','Звёзды'];
-const WALLS=['#3a6ea5','#2b4a8b linear-gradient(160deg,#35619f,#1a2c57)','#4b5a3a repeating-linear-gradient(45deg,#50603e,#50603e 12px,#475636 12px,#475636 24px)','#000','#7a5c86 radial-gradient(circle at 20% 80%,#a07bad,#4a3556)','#3a6a5a repeating-conic-gradient(#356051 0 25%,#40735f 0 50%) 0 0/32px 32px','#000024 radial-gradient(#fff 1px,transparent 2px) 0 0/57px 71px'];
+const WALL_NAMES=['Бирюзовый (обычный)','Синяя ночь','Болотные полосы','Чёрный','Сиреневый вечер','Клетка','Звёзды','Вечерний городок'];
+const WALLS=['#3a6ea5','#2b4a8b linear-gradient(160deg,#35619f,#1a2c57)','#4b5a3a repeating-linear-gradient(45deg,#50603e,#50603e 12px,#475636 12px,#475636 24px)','#000','#7a5c86 radial-gradient(circle at 20% 80%,#a07bad,#4a3556)','#3a6a5a repeating-conic-gradient(#356051 0 25%,#40735f 0 50%) 0 0/32px 32px','#000024 radial-gradient(#fff 1px,transparent 2px) 0 0/57px 71px','#3a4a6b url('+(window.WALLPIC||'')+') center/cover no-repeat'];
 const wall=()=>$('#desk').style.background=WALLS[D.settings.wall];
 let selected=null;
 function select(node,id,add){if(!add)document.querySelectorAll('.ico.sel').forEach(e=>e.classList.remove('sel'));selected=id;if(node)node.classList.toggle('sel',add?!node.classList.contains('sel'):true);}

@@ -6,6 +6,8 @@ assert '</style>' in game
 game=game.replace('</style>',read('skin.css')+'</style>',1)
 src=json.dumps(game,ensure_ascii=False).replace('</','<\\/')
 js='\n'.join(read(f) for f in ['icons.js','os.js','apps.js','sites.js','wild.js','art99.js','look.js','wildsites.js','layouts.js','maps.js','mapui.js','web.js'])+'\nOS.boot();'
+import base64
+js="window.WALLPIC='data:image/jpeg;base64,"+base64.b64encode(open('wall.jpg','rb').read()).decode()+"';\n"+js
 assert '</script' not in js
 import os;os.makedirs('out',exist_ok=True)
 html=f'<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ЛентаОС 99 — компьютер</title><style>{read("os.css")}\n{read("web.css")}\n{read("wild.css")}\n{read("look.css")}\n{read("layouts.css")}\n{read("font99.css")}\n{read("win2k.css")}\n{read("maps.css")}</style></head><body><script type="application/json" id="game-src">{src}</script><script>{js}</script></body></html>'

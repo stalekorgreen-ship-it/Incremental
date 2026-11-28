@@ -45,7 +45,7 @@ function render(){const w=$('#world');w.querySelectorAll('.node').forEach(e=>e.r
     if(n.type==='rank'&&t==='sig'){const from=wire&&node(wire[0]);lab=from?(from.p.src?M.SRC[from.p.src].name:from.type==='signal'?'источник не выбран':M.B[from.type].title):'+ ещё «за что баллы»';if(wire){const v=M.weight(n,id);wt=`<span class="wt"><button data-w="${id}" data-d="-0.5">−</button><i>${v>0?'+':''}${dec(v)}</i><button data-w="${id}" data-d="0.5">+</button></span>`;}}
     return`<div class="port in${wire?'':' free'}" data-port="${id}" data-dir="in"><b style="--pc:var(--${PV[t]})"></b><span class="nm">${esc(lab)}</span>${wt}</div>`;}).join('');
   const outs=M.B[n.type].outs.map(([id,label,t])=>`<div class="port out" data-port="${id}" data-dir="out"><span>${label}</span><b style="--pc:var(--${PV[t]})"></b></div>`).join('');
-  d.innerHTML=`<header title="${esc(NOTE[n.type])}"><span>${titleOf(n)}</span><button data-act="help">?</button><button data-act="del">×</button></header>${set}<div class="ports">${ins}${outs}</div><div class="live"></div>${M.CAPPED.includes(n.type)?'<button class="up" data-act="up"></button>':''}`;
+  d.innerHTML=`<header title="${esc(NOTE[n.type])}"><span>${window.BICON(n.type)}${titleOf(n)}</span><button data-act="help">?</button><button data-act="del">×</button></header>${set}<div class="ports">${ins}${outs}</div><div class="live"></div>${M.CAPPED.includes(n.type)?'<button class="up" data-act="up"></button>':''}`;
   w.append(d);}
  $('#empty').style.display=G.nodes.length?'none':'';drawWires();applyView();}
 function portPos(id,port,dir){const el=nel(id),b=el&&el.querySelector(`.port[data-port="${port}"][data-dir="${dir}"] b`);if(!b)return null;let x=b.offsetLeft+7,y=b.offsetTop,e=b.offsetParent;while(e&&e!==el){x+=e.offsetLeft;y+=e.offsetTop;e=e.offsetParent;}const n=node(id);return[n.x+x,n.y+y];}
@@ -128,7 +128,7 @@ const shortPost=id=>{const x=S.posts.find(x=>x.id===id);if(!x)return null;const 
 const cell=(k,v)=>{if(v===undefined||v===null)return'—';const c=k.replace(/^(2\.)?((sum|max|last|avg|count):)?/,'');if(k==='id')return'#'+S.people[v].no;if(k==='post'){const t=shortPost(v);return t?(t.length>18?t.slice(0,17)+'…':t):'пост №'+v;}if(k==='word')return T.form(S,v);if(k==='calc')return dec(Math.round(v*100)/10);if(typeof v==='number')return String(Math.round(v));return String(v);};
 const calcCell=v=>v===undefined?'—':String(v>=10?Math.round(v):Math.round(v*100)/100).replace('.',',');
 const headShort=k=>k==='len'?'длина, с':k==='calc'?'своё':k.startsWith('2.')?'вторая':T.label(k).replace('секундомер ','сек. ').replace('сумма: ','Σ ').replace('самое большое: ','макс. ').replace('последнее: ','посл. ').replace('среднее: ','средн. ').replace('сколько раз','раз');
-const grid=(cols,rows)=>`<table class="grid"><tr>${cols.map(k=>`<th>${esc(headShort(k))}</th>`).join('')}</tr>${rows.map(r=>`<tr>${cols.map(k=>`<td>${esc(k==='calc'?calcCell(r[k]):cell(k,r[k]))}</td>`).join('')}</tr>`).join('')}</table>`;
+const grid=(cols,rows)=>`<table class="grid"><tr>${cols.map(k=>`<th>${esc(headShort(k))}</th>`).join('')}</tr>${rows.map(r=>`<tr>${cols.map(k=>`<td>${k==='id'&&r[k]!==undefined?personFace(r[k],'xs'):''}${esc(k==='calc'?calcCell(r[k]):cell(k,r[k]))}</td>`).join('')}</tr>`).join('')}</table>`;
 function sigHTML(v){if(!v)return'';if(v.type==='num')return v.values.length?`<span class="big">${String(v.values[0]).replace('.',',')}</span>`:'записей пока нет';if(v.type==='note')return esc(v.text);
  if(v.type==='man')return v.values.length?'люди: '+v.values.slice(0,4).map(i=>esc(person(S.people[i]))).join(', ')+(v.values.length>4?' и ещё '+(v.values.length-4):''):'никого не нашлось';
  if(v.type==='word')return v.values.length?'<div class="wd">'+v.values.slice(0,10).map(k=>`<span>${esc(T.form(S,k))}</span>`).join('')+'</div>слов: '+v.values.length:'слов нет';
@@ -143,14 +143,14 @@ function toolLive(n,r,p){const who_=esc(NAMES[p.i%24]);
  if(n.type==='sum'){if(!r.in.tab)return['подключи таблицу',true];const t=r.out.tab;if(!t)return[r.out.why||'настрой блок',true];const cols=T.outCols(G,n),rows=t.rows||[];let h=rows.length?grid(cols,rows.slice(0,5))+(t.total>5?`строк: ${t.total}`:''):'ни одной строки';
   if(n.p.out)h+=`<div class="outv"><b>Наружу:</b> ${r.out.v?sigHTML(r.out.v):'—'}</div>`;return[h,false];}
  if(n.type==='theme'){if(!r.in.tab)return['подключи таблицу лайков с ID и словами',true];if(!n.p.seed)return['выбери слово-зацепку',true];const v=r.out.v;if(!v)return['в таблице должны быть столбцы ID и слово',true];return[(v.fits?`${who_} из этой аудитории. Постов темы для него: ${v.values.length}`:`${who_} не из этой аудитории: ему эти посты не идут`)+v.values.map(shortPost).filter(Boolean).slice(0,3).map(t=>`<div class="pl">${esc(t)}</div>`).join(''),false];}
- const v=r.in.v;return v?[`<b>Профиль: ${esc(person(p))}</b><br>`+sigHTML(v),false]:['подключи, что показать',true];}
+ const v=r.in.v;return v?[`<div class="prow">${personFace(p.i,'md')}<div><b>${esc(person(p))}</b><br>`+sigHTML(v)+'</div></div>',false]:['подключи, что показать',true];}
 // слова темы и список зацепок обновляются на ходу
 function toolRefresh(){for(const n of G.nodes){if(n.type!=='theme')continue;const el=nel(n.id);if(!el)continue;const d=T.themeData(S,G,n,{tab:{id:(G.wires.find(w=>w[2]===n.id&&w[3]==='tab')||[])[0]}},M.ctxOf(S),last);
   const box=el.querySelector('.chips'),h=d.words.map(a=>`<button data-cut="${a[0]}" title="убрать слово">${esc(T.form(S,a[0]))} ×</button>`).join('')+(n.p.cut?'<button data-back="1" class="back">вернуть убранные</button>':'');if(box&&box.dataset.h!==h){box.dataset.h=h;box.innerHTML=h;drawWires();}
   const s=el.querySelector('select[data-set="seed"]');if(s&&document.activeElement!==s&&s.options.length<2){const l=T.seeds(S,G,n,last);if(l.length){s.innerHTML=opt(l.map(k=>[k,T.form(S,k)]),n.p.seed,'— выбери —');}}}}
 // ——— нижняя панель и источники
 const DOCK=['all','signal','match','lists','rank','feed','when','table','sum','theme','show'];
-$('#dock').innerHTML=DOCK.map(t=>`<button data-add="${t}" style="--c:${COLOR[t]}" title="${esc(NOTE[t])}">${t==='signal'?'Что известно':M.B[t].title}</button>`).join('')+'<button id="b-src" style="--c:#c99a00"><b>Источники и мощности</b></button>';
+$('#dock').innerHTML=DOCK.map(t=>`<button data-add="${t}" style="--c:${COLOR[t]}" title="${esc(NOTE[t])}">${window.BICON(t)}${t==='signal'?'Что известно':M.B[t].title}</button>`).join('')+'<button id="b-src" style="--c:#c99a00">'+window.BICON('src')+'<b>Источники и мощности</b></button>';
 $('#dock').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.id==='b-src'){$('#drawer').classList.toggle('on');b.classList.remove('new');drawer();}else{$('#drawer').classList.remove('on');addNode(b.dataset.add);}});
 const unlockAt={};M.QUESTS.forEach((q,i)=>{for(const t of q.unlock||[])unlockAt[t]=i;});
 function dockState(){for(const b of $$('#dock button[data-add]')){const t=b.dataset.add;if(unlockAt[t]!==undefined)b.hidden=S.quest<unlockAt[t];}}
@@ -233,7 +233,7 @@ function update(){const ctx=M.ctxOf(S),p=S.people[who];last=M.runFor(S,G,p,ctx);
  $('#why').innerHTML=(load>pc?`<div class="alarm">Перегрузка мощностей ${load} из ${pc}: купи серверы</div>`:'')+(why.length?why.map(([k,v])=>`<div class="why"><span>${(WHY[k]||[k])[0]}</span><div><u style="width:${v}%"></u></div><span>${Math.round(v)}%</span></div>`).join('')+(WHY[why[0][0]]?`<div class="advice">${WHY[why[0][0]][1]}</div>`:''):'<p class="dim">Пока нет данных.</p>');
  const feed=G.nodes.find(n=>n.type==='feed'),own=feed&&last[feed.id].in.posts?last[feed.id].in.posts.length:0;
  const mine=feed&&last[feed.id].in.posts||[];
- $('#who-b').innerHTML=`${own?'':'Схема пока ничего ему не даёт, идут случайные посты. '}Последний заход: ${dur(p.sec)}${p.k?', посмотрел постов: '+p.k:''}.${own?topText(p,mine):''}<br><button data-open="feed">Открыть его ленту</button> <button data-open="people">Что о нём известно</button>`;
+ $('#who-b').innerHTML=`${personFace(p.i,'who')}${own?'':'Схема пока ничего ему не даёт, идут случайные посты. '}Последний заход: ${dur(p.sec)}${p.k?', посмотрел постов: '+p.k:''}.${own?topText(p,mine):''}<br><button data-open="feed">Открыть его ленту</button> <button data-open="people">Что о нём известно</button>`;
  const nw=$('#b-src');if(nw&&S.fresh&&S.fresh!==update.fresh){update.fresh=S.fresh;nw.classList.add('new');$$('.node[data-kind="signal"]').length&&render();}
  drawer();}
 $('#who-b').addEventListener('click',e=>{const p=e.target.dataset.open;if(p)go(p);});
@@ -256,11 +256,15 @@ function takeSnap(){const p=S.people[who],f=M.feedFor(S,G,p),v=M.visit(S,p,f.lis
 const shash=(...a)=>{let h=2166136261;for(const x of a){h^=x+0x9e3779b9;h=Math.imul(h,16777619);h^=h>>>13;}h=Math.imul(h^(h>>>16),2246822507);return((h^(h>>>15))>>>0)/4294967296;};
 const pickBy=(l,...k)=>l[(shash(...k)*l.length)|0];
 const gend=(s,i)=>s.replace(/<([^<>]*)>/g,(_,v)=>v.split('|')[i%2]||'');
-function avatar(i,cls){const R=(x,y,w,h,c)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${c}"/>`;let b='';
- if(i%3===0){const c=`hsl(${i*67%360},55%,42%)`;b=R(0,0,10,10,`hsl(${i*67%360},45%,86%)`);for(let y=1;y<9;y++)for(let x=1;x<5;x++)if(shash(i,x,y)<.48)b+=R(x,y,1,1,c)+R(9-x,y,1,1,c);return`<svg class="av ${cls||''}" viewBox="0 0 10 10" shape-rendering="crispEdges">${b}</svg>`;}
- const skin=pickBy(['#f4c9a0','#e8b084','#c98a5e','#ffd9b8'],i,1),hair=pickBy(['#2a1a0e','#8a5a22','#e8c45a','#b8381e','#555','#3a2a60'],i,2),shirt=pickBy(['#2e7d32','#6a1b9a','#c62828','#1565c0','#ef6c00','#00838f'],i,3),bg=pickBy(['#9fc4e8','#c8b8e8','#e8d8a8','#a8d8b8','#d8a8a8'],i,4),f=i%2===1;
- b=R(0,0,24,24,bg)+(f?R(5,5,3,15,hair)+R(16,5,3,15,hair):'')+R(4,20,16,4,shirt)+R(10,17,4,4,skin)+R(7,6,10,12,skin)+R(6,3,12,4,hair)+(shash(i,5)<.5?R(8,1,8,2,hair):R(6,6,2,4,hair))+R(9,10,2,2,'#1a1a1a')+R(13,10,2,2,'#1a1a1a')+(shash(i,6)<.25?'<path d="M8 9h4v4H8zM12 9h4v4h-4z" fill="none" stroke="#222" stroke-width=".6"/>':'')+R(10,15,4,1,'#8a3a30');
- return`<svg class="av ${cls||''}" viewBox="0 0 24 24" shape-rendering="crispEdges">${b}</svg>`;}
+// соцсеть анонимная, лиц нет: вместо себя картинка, пиксельный узор или пустая аватарка
+const picImg=(n,cls)=>`<img class="av ${cls||''}" src="${window.PICS.ava[n]}" alt="">`;
+function avatar(i,cls){
+ if(i%7===5)return`<svg class="av ${cls||''}" viewBox="0 0 10 10"><rect width="10" height="10" fill="#c3c7cc"/><circle cx="5" cy="3.9" r="1.9" fill="#fff"/><path d="M1.6 10C1.8 7.4 3.2 6.4 5 6.4S8.2 7.4 8.4 10Z" fill="#fff"/></svg>`;
+ if(window.PICS&&i%6)return picImg((i*13+(i>>3))%window.PICS.ava.length,cls);
+ const c=`hsl(${i*67%360},55%,42%)`;const R=(x,y,k)=>`<rect x="${x}" y="${y}" width="1" height="1" fill="${k}"/>`;let b=`<rect width="10" height="10" fill="hsl(${i*67%360},45%,86%)"/>`;
+ for(let y=1;y<9;y++)for(let x=1;x<5;x++)if(shash(i,x,y)<.48)b+=R(x,y,c)+R(9-x,y,c);
+ return`<svg class="av ${cls||''}" viewBox="0 0 10 10" shape-rendering="crispEdges">${b}</svg>`;}
+const personFace=(i,cls)=>avatar(i,cls);
 // картинка к посту: местные посты — вид улицы, остальные — по тому, что на снимке
 function sceneSVG(seed,t){let k=0;const r=(a,b)=>a+shash(seed,++k)*(b-a)|0,hue=r(0,360);const C=(x,y,rad,f)=>`<circle cx="${x}" cy="${y}" r="${rad}" fill="${f}"/>`,R=(x,y,w,h,f,rx)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${f}" rx="${rx||0}"/>`,Pl=(d,f)=>`<path d="${d}" fill="${f}"/>`;let s='';const X=r(100,200);
  if(t===0){const c=pickBy(['#2b2b2b','#e8923a','#8a8f98','#f1e7d6'],seed,2);s=R(0,0,320,200,`hsl(${hue},35%,72%)`)+R(0,150,320,50,`hsl(${hue},25%,45%)`)+Pl(`M${X-45} 160q-5-70 45-70t45 70z`,c)+C(X,82,34,c)+Pl(`M${X-30} 66l-4-38 28 22zM${X+30} 66l4-38-28 22z`,c)+C(X-13,78,5,'#9dff6a')+C(X+13,78,5,'#9dff6a')+Pl(`M${X-5} 92h10l-5 6z`,'#f48a9a')+`<path d="M${X+45} 150q40 0 30-45" fill="none" stroke="${c}" stroke-width="13" stroke-linecap="round"/>`;}
@@ -276,7 +280,9 @@ function sceneSVG(seed,t){let k=0;const r=(a,b)=>a+shash(seed,++k)*(b-a)|0,hue=r
  else if(t===10){s=R(0,0,320,200,'#ffe9c2')+R(0,160,320,40,'#c98a54');for(let i=0;i<7;i++){const x=40+i*35,y=r(105,120);s+=R(x,y+r(0,10),32,160-y,`hsl(${r(0,360)},70%,58%)`,3);}s+=Pl(`M${X} 20l30 35-30 35-30-35z`,`hsl(${hue},80%,55%)`)+`<path d="M${X} 90q20 15 0 30" fill="none" stroke="#555" stroke-width="2"/>`;}
  else return null;
  return`<svg viewBox="0 0 320 200" preserveAspectRatio="xMidYMid slice" xmlns="http://www.w3.org/2000/svg">${s}</svg>`;}
-const picture=(seed,topic)=>(topic===undefined||topic===null?null:sceneSVG(+seed,topic))||photoSVG(seed);
+// снимок по теме поста; пока снимков темы нет, остаётся рисунок
+const shot=(seed,topic)=>{const l=window.PICS&&window.PICS.photos[topic];return l&&l.length?`<img src="${l[(shash(+seed,31)*l.length)|0]}" alt="">`:null;};
+const picture=(seed,topic)=>(topic===undefined||topic===null?null:shot(seed,topic)||sceneSVG(+seed,topic))||photoSVG(seed);
 // ——— счётчики и комментарии: у одного поста всегда одни и те же
 // вид улицы только у постов про происходящее рядом
 const isStreet=x=>M.LOCAL.some(l=>x.text.startsWith(l));
@@ -309,7 +315,7 @@ function feedHTML(){if(!snap||snap.who!==who)takeSnap();const p=S.people[who];
  return head+`<div class="wrap"><div class="feed">${body}</div>${sideHTML()}</div>`;}
 function socialClick(d){if(d.author!==undefined){sview={t:'a',id:+d.author};renderPage();return true;}if(d.comm!==undefined){sview={t:'c',id:+d.comm};renderPage();return true;}if('home'in d){sview=null;renderPage();return true;}if('marks'in d){marks=!marks;renderPage(true);return true;}
  for(const[k,set]of[['like',mine],['comments',openC],['more',openT]])if(d[k]!==undefined){const id=+d[k];if(set.has(id)&&k!=='more')set.delete(id);else set.add(id);renderPage(true);return true;}return false;}
-function peopleHTML(){const p=S.people[who];return`<div class="sh"><b>Люди</b><span>только то, что дают открытые источники. Где «пусто», сеть пока не знает</span></div><div class="cols"><nav>${S.people.map(q=>`<button data-pick="${q.i}" class="${q.i===who?'on':''}">${person(q)}</button>`).join('')}</nav><section><h3>${person(p)}</h3><p class="dim" style="margin:4px 0 8px">сейчас сидит ${dur(p.sec)} за заход</p><p style="margin-bottom:8px"><button data-dl="one">⬇ Скачать таблицу о нём</button> <button data-dl="all">⬇ Скачать таблицу по всем людям</button> <button data-open="feed">Его лента</button></p>${table(['Источник','Что это','Значения сейчас'],dossier(p))}</section></div>`;}
+function peopleHTML(){const p=S.people[who];return`<div class="sh"><b>Люди</b><span>только то, что дают открытые источники. Где «пусто», сеть пока не знает</span></div><div class="cols"><nav>${S.people.map(q=>`<button data-pick="${q.i}" class="${q.i===who?'on':''}">${personFace(q.i,'pl')}${person(q)}</button>`).join('')}</nav><section><h3>${personFace(p.i,'ph3')}${person(p)}</h3><p class="dim" style="margin:4px 0 8px">сейчас сидит ${dur(p.sec)} за заход</p><p style="margin-bottom:8px"><button data-dl="one">⬇ Скачать таблицу о нём</button> <button data-dl="all">⬇ Скачать таблицу по всем людям</button> <button data-open="feed">Его лента</button></p>${table(['Источник','Что это','Значения сейчас'],dossier(p))}</section></div>`;}
 const CHATS=[['Администрация · спичрайтеры','Участник А'],['Серверная','Участник Б'],['Без названия','Участник В']];
 function chatHTML(){return`<div class="sh"><b>Личные переписки</b><span>тексты появятся позже: здесь только окно</span></div><div class="cols"><nav>${CHATS.map((c,i)=>`<button data-chat="${i}" class="${i===chat?'on':''}">${c[0]}</button>`).join('')}</nav><section>${[0,1,2,3,4].map(i=>`<div class="msg${i%2?' b':''}"><small>${i%2?'Участник Г':CHATS[chat][1]}</small><i>‹здесь будет текст сообщения›</i></div>`).join('')}</section></div>`;}
 function filesHTML(){const f=files.find(x=>x.id===fileOpen)||files[files.length-1];return`<div class="sh"><b>Загрузки</b><span>диск игрового ПК: ${files.length} из 40</span></div><div class="cols"><nav>${files.map(x=>`<button data-file="${x.id}" class="${f&&x.id===f.id?'on':''}">${x.kind==='photo'?'🖼':'▦'} ${esc(x.name)}</button>`).join('')||'<p class="dim" style="padding:10px">Пусто. Фото скачиваются из ленты, таблицы — со страницы «Люди».</p>'}</nav><section>${f?`<p style="margin-bottom:8px"><b>${esc(f.name)}</b> <button data-del="${f.id}">${delArm===f.id?'Точно удалить?':'Удалить'}</button></p>${f.kind==='photo'?`<div class="ph" style="max-width:760px">${picture(f.seed,f.topic).replace('<svg ','<svg style="height:auto" ')}</div>`:table(f.cols,f.rows)}`:''}</section></div>`;}
