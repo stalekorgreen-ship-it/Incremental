@@ -1,5 +1,6 @@
 // соцсеть: люди, посты, 30 источников данных и личная лента на каждого
 (function(root){
+const Tl=typeof require!=='undefined'?require('./tools.js'):root.Tools;
 const Tp=typeof require!=='undefined'?require('../ed/topics.js'):root.Topics;if(typeof require!=='undefined')require('./topics2.js');
 const TOPICS=['коты','спорт','еда','игры','дача','машины','музыка','путешествия','техника','учёба','дети','новости'];
 const CITIES=['Озёрск-Новый','Белогорье','Ясный Порт','Каменный Брод'];
@@ -106,14 +107,16 @@ const B={all:{title:'Все посты',ins:[],outs:[['posts','все посты
  lists:{title:'Списки',ins:[['a','первый список','posts'],['b','второй список','posts']],outs:[['out','итог','posts']],p:{mode:'+'}},
  rank:{title:'Оценить и упорядочить',ins:[['posts','какие посты','posts']],outs:[['out','лучшие сверху','posts']],p:{pop:1,fresh:1,mix:1}},
  feed:{title:'Личная лента',ins:[['posts','что показать человеку','posts']],outs:[]}};
+Object.assign(B,Tl.BLOCKS);
 const CAPPED=['match','lists','rank'];
 const capOf=(n,L)=>Math.round(170*Math.pow(1.13,L===undefined?n.lv||0:L));
 const reaches=(G,a,b)=>{const seen=new Set(),st=[a];while(st.length){const x=st.pop();if(x===b)return true;if(seen.has(x))continue;seen.add(x);for(const w of G.wires)if(w[0]===x)st.push(w[2]);}return false;};
 const outDef=(G,id,port)=>{const n=G.nodes.find(n=>n.id===id);return n&&B[n.type].outs.find(o=>o[0]===port);};
 const SLOT=/^s([1-9]|[12]\d|30)$/;
 // входы блока: у «Оценить» всегда есть один свободный
-function insOf(G,n){if(n.type!=='rank')return B[n.type].ins;const used=G.wires.filter(w=>w[2]===n.id&&SLOT.test(w[3])).map(w=>+w[3].slice(1)),max=Math.max(0,...used);const r=[...B.rank.ins];for(let i=1;i<=Math.min(30,max+1);i++)r.push(['s'+i,'за что баллы','sig']);return r;}
-function fits(G,from,fp,to,tp){const o=outDef(G,from,fp),n=G.nodes.find(n=>n.id===to),i=n&&(n.type==='rank'&&SLOT.test(tp)?[tp,'','sig']:B[n.type].ins.find(i=>i[0]===tp));return!!(o&&i&&o[2]===i[2]);}
+function tableOf(G,id,port){const w=G.wires.find(w=>w[2]===id&&w[3]===port),m=w&&G.nodes.find(n=>n.id===w[0]);return m&&m.type==='table'?m:null;}
+function insOf(G,n){if(n.type==='take'){const t=tableOf(G,n.id,'tab'),r=[['tab','из какой таблицы','tab']];if(t&&t.p.row==='pair'&&n.p.q!=='mine')r.push(['of','о ком / о чём','sig']);if(t&&t.p.row==='pword')r.push(['base','делить на слова у всех','tab']);return r;}if(n.type!=='rank')return B[n.type].ins;const used=G.wires.filter(w=>w[2]===n.id&&SLOT.test(w[3])).map(w=>+w[3].slice(1)),max=Math.max(0,...used);const r=[...B.rank.ins];for(let i=1;i<=Math.min(30,max+1);i++)r.push(['s'+i,'за что баллы','sig']);return r;}
+function fits(G,from,fp,to,tp){const o=outDef(G,from,fp),n=G.nodes.find(n=>n.id===to),i=n&&(n.type==='rank'&&SLOT.test(tp)?[tp,'','sig']:insOf(G,n).find(i=>i[0]===tp));return!!(o&&i&&o[2]===i[2]);}
 function connect(G,from,fp,to,tp){if(from===to||reaches(G,to,from)||!fits(G,from,fp,to,tp))return false;G.wires=G.wires.filter(w=>!(w[2]===to&&w[3]===tp));G.wires.push([from,fp,to,tp]);return true;}
 function topo(G){const order=[],seen=new Set(),visit=n=>{if(seen.has(n.id))return;seen.add(n.id);for(const w of G.wires)if(w[2]===n.id){const m=G.nodes.find(x=>x.id===w[0]);if(m)visit(m);}order.push(n);};G.nodes.forEach(visit);return order;}
 const weight=(n,slot)=>{const v=n.p['w'+slot.slice(1)];return v===undefined?1:+v;};
@@ -124,9 +127,10 @@ function runFor(S,G,p,ctx){ctx=ctx||ctxOf(S);const R={},order=ctx.order||(ctx.or
   const take=k=>{const c=I[k];if(!c)return null;const cap=capOf(n);if(!r.load||c.length>r.load.inn)r.load={inn:c.length,cap};return c.length>cap?c.slice(0,cap):c;};
   if(n.type==='all')o.posts=ctx.all;
   else if(n.type==='signal'){const id=n.p.src;if(S.src[id]){o.v={src:id,type:SRC[id].type,values:signal(S,id,p)};}}
-  else if(n.type==='match'){const a=take('posts'),s=I.sig;if(a&&s){const set=new Set(s.values),f=FIELD[s.type];o.yes=[];o.no=[];for(const x of a)(set.has(f(x,S))?o.yes:o.no).push(x);}}
+  else if(Tl.TYPES.includes(n.type)){Tl.run(S,G,n,I,o,ctx,p);}
+  else if(n.type==='match'){const a=take('posts'),s=I.sig;if(a&&s&&FIELD[s.type]){const set=new Set(s.values),f=FIELD[s.type];o.yes=[];o.no=[];for(const x of a)(set.has(f(x,S))?o.yes:o.no).push(x);}}
   else if(n.type==='lists'){const a=take('a'),b=take('b');if(a){if(!b)o.out=a;else if(n.p.mode==='−'){const h=new Set(b.map(x=>x.id));o.out=a.filter(x=>!h.has(x.id));}else if(n.p.mode==='>'){const h=new Set(a.map(x=>x.id));o.out=a.concat(b.filter(x=>!h.has(x.id)));}else{const h=new Set(),out=[],m=Math.max(a.length,b.length);for(let i=0;i<m;i++)for(const x of [a[i],b[i]])if(x&&!h.has(x.id)){h.add(x.id);out.push(x);}o.out=out;}}}
-  else if(n.type==='rank'){const a=take('posts');if(a){const sigs=Object.keys(I).filter(k=>SLOT.test(k)).map(k=>{const s=I[k],w=weight(n,k);return s&&w?{f:FIELD[s.type],set:new Set(s.values),w}:null;}).filter(Boolean);
+  else if(n.type==='rank'){const a=take('posts');if(a){const sigs=Object.keys(I).filter(k=>SLOT.test(k)).map(k=>{const s=I[k],w=weight(n,k);return s&&w&&FIELD[s.type]?{f:FIELD[s.type],set:new Set(s.values),w}:null;}).filter(Boolean);
     const sc=a.map(x=>{let v=0;for(const s of sigs)if(s.set.has(s.f(x,S)))v+=s.w;v+=+n.p.pop*(x.sh>2?x.w/x.sh:.4)*2+ +n.p.fresh*Math.max(0,1-(S.t-x.born)/(OLD*2))*.8;return[v+hash(x.id,p.i)*.01,x];}).sort((a,b)=>b[0]-a[0]);
     let out=sc.map(s=>s[1]);if(+n.p.mix){const rest=out.slice(0,90),res=[];while(rest.length&&res.length<60){let j=0;const l=res.length;if(l>1&&res[l-1].topic===res[l-2].topic){j=rest.findIndex(x=>x.topic!==res[l-1].topic);if(j<0)j=0;}res.push(rest.splice(j,1)[0]);}out=res.concat(rest,out.slice(90));}o.out=out;}}
  }return R;}
@@ -173,6 +177,7 @@ const used=(S,G,ids,k)=>chk(`из новых источников в ленте 
 const band=(label,v,lo,hi)=>chk(`${label}: ${pc(v)}, нужно ${lo===null?'не больше '+pc(hi):hi===null?'не меньше '+pc(lo):'от '+pc(lo)+' до '+pc(hi)}`,(lo===null||v>=lo)&&(hi===null||v<=hi));
 const L=n=>TG[n];
 QUESTS.push({id:'first',kind:'старт',title:'Первый эфир',goal:'Пусть каждый человек получает ленту из всех постов. Это ещё не рекомендации, а просто эфир.',reward:250,hold:3,checks:(S,G)=>[schemeCheck(S)]});
+QUESTS.push(...(typeof require!=='undefined'?require('./tquests.js'):root.makeToolQuests)(API_H,{chk,schemeCheck,secCheck:(S,n)=>secCheck(S,n),reaches,NP,BAR,appeal:(S,p,x)=>appeal(S,p,x),Tl}));
 QUESTS.push({id:'funnel',kind:'пачка',title:'Удержи их',srcs:['history','blocks','nope','watch'],reward:700,hold:8,goal:'Четыре новых источника. На все мощностей может не хватить. Что отсеивать, что поднимать и без чего обойтись, решаешь ты.',checks:(S,G)=>[secCheck(S,420),schemeCheck(S),chk(`мощности: нужно ${powerLoad(S,G)}, есть ${powerCap(S)}`,powerLoad(S,G)<=powerCap(S))]});
 const QUOTA=p=>p.top&&p.top.n>=10&&p.top.subs>=3&&p.top.subs<=6&&p.top.comm>=2&&p.top.comm<=5&&p.top.new>=3;
 const AWAY=p=>p.top&&(p.top.gone?p.top.here>=5:p.top.here>=2&&p.top.here<=6);
@@ -197,7 +202,7 @@ function topOf(S,p,list){const t=list.slice(0,10),tr=travel(S,p),here=tr>=0?tr:p
 function skip(S){if(!QUESTS[S.quest+1])return false;S.hold=0;S.quest++;S.questAt=S.t;for(const p of S.people)p.pk=false;grant(S);return true;}
 function step(S,G){S.t++;S.spawn+=2.4;while(S.spawn>=1){S.spawn--;addPost(S);}const cap=stock(S);if(S.posts.length>cap)S.posts.splice(0,S.posts.length-cap);
  const cnt={n:0},gone={n:0,k:0},stay={n:0,k:0};const ctx=ctxOf(S),load=powerLoad(S,G),pc=powerCap(S),lag=load<=pc?1:Math.pow(pc/load,1.5);let jam=null;
- for(let j=0;j<6;j++){const p=S.people[S.cursor++%NP],f=feedFor(S,G,p,ctx),v=visit(S,p,f.list,true);for(const r of v.rows){cnt.n++;for(const t of r.tags)cnt[t]=(cnt[t]||0)+1;for(const b of r.bad)cnt['!'+b[1]]=(cnt['!'+b[1]]||0)+1;}{const tr=travel(S,p),g=tr>=0?gone:stay,c=tr>=0?tr:p.city;for(const r of v.rows){g.n++;if(r.x.city===c)g.k++;if(!p.subs.includes(r.x.author)&&!(r.x.comm>=0&&p.comms.includes(r.x.comm)))cnt.new=(cnt.new||0)+1;}}p.sec=v.sec*lag;p.top=topOf(S,p,f.list);{const q=QUESTS[S.quest];p.pk=!!(q&&q.pred&&f.own>=10&&q.pred(S,p,f.list.slice(0,10),f.list));}p.why=v.why;p.k=v.k;p.own=f.own;
+ for(let j=0;j<6;j++){const p=S.people[S.cursor++%NP],f=feedFor(S,G,p,ctx),v=visit(S,p,f.list,true);for(const r of v.rows){cnt.n++;for(const t of r.tags)cnt[t]=(cnt[t]||0)+1;for(const b of r.bad)cnt['!'+b[1]]=(cnt['!'+b[1]]||0)+1;}{const tr=travel(S,p),g=tr>=0?gone:stay,c=tr>=0?tr:p.city;for(const r of v.rows){g.n++;if(r.x.city===c)g.k++;if(!p.subs.includes(r.x.author)&&!(r.x.comm>=0&&p.comms.includes(r.x.comm)))cnt.new=(cnt.new||0)+1;}}p.sec=v.sec*lag;p.top=topOf(S,p,f.list);{const q=QUESTS[S.quest];p.pk=!!(q&&q.pred&&f.own>=10&&q.pred(S,p,f.list.slice(0,10),f.list));}p.why=v.why;p.k=v.k;p.own=f.own;Tl.record(S,G,p,v);{const h=p.hlog||(p.hlog={});for(const r of v.rows){delete h[r.x.id];h[r.x.id]=[(30+r.x.dur*.3)*r.w+3,30+r.x.dur*.3];}const k=Object.keys(h);for(let z=0;z<k.length-140;z++)delete h[k[z]];}{const q=QUESTS[S.quest];if(q&&q.test)p.pk=!!q.test(S,G,p,{...f,R:runFor(S,G,p,ctxOf(S))});}
   for(const n of G.nodes){const l=f.R[n.id].load;if(l&&l.inn>l.cap&&(!jam||l.cap/l.inn<jam.cap/jam.inn))jam={id:n.id,...l};}}
  const visitLen=S.people.reduce((a,p)=>a+p.sec,0)/NP;S.visit+=(visitLen-S.visit)*.08;const mean=daySec(visitLen);{const lim=Math.max(.6,S.sec*.008);S.sec+=clamp((mean-S.sec)*.08,-lim,lim);}S.best=Math.max(S.best,S.sec);
  const why={};for(const p of S.people)for(const k in p.why||{})why[k]=(why[k]||0)+p.why[k];const tot=Object.values(why).reduce((a,b)=>a+b,0)||1;for(const k of new Set([...Object.keys(why),...Object.keys(S.why)]))S.why[k]=(S.why[k]||0)+(100*(why[k]||0)/tot-(S.why[k]||0))*.12;
@@ -209,5 +214,5 @@ function step(S,G){S.t++;S.spawn+=2.4;while(S.spawn>=1){S.spawn--;addPost(S);}co
 function init(seed){const S={seed,quest:0,hold:0,ord:{},gone:0,stay:0,share:Object.fromEntries(TAGS.map(k=>[k,0])),rs:(seed*2654435761)>>>0,t:0,next:1,made:0,bag:{},posts:[],spawn:0,cursor:0,users:2000,visit:60,money:90,sec:60,best:60,income:2,src:{},lv:{servers:0,sales:0,ads:0,disk:0},why:{},mile:0,won:0,jam:null,load:0,lag:1};mkPeople(S);for(let i=0;i<260;i++){addPost(S);}grant(S);return S;}
 const start=()=>({nodes:[],wires:[],seq:1});
 const H={travel,away,today,need,spot,wantLong,slotOf,OLD};
-const API={skip,LOCAL,H,topOf,times,daySec,OLD,QUESTS,insOf,weight,TAGS,TOPICS,CITIES,DISTRICTS,SLOTS,DAY,GOAL,NP,GROUPS,SOURCES,SRC,TYPE,FIELD,B,CAPPED,LVMAX,BAR,MILES,cover,signal,appeal,capOf,fits,connect,reaches,runFor,feedFor,visit,ctxOf,owned,buyPrice,lvPrice,buySource,nodePrice,upgrade,PRICE,MAX,buy,powerCap,powerLoad,stock,ceiling,slotOf,dayOf,weekend,travel,away,init,start,step};
+const API={Tl,tableOf,skip,LOCAL,H,topOf,times,daySec,OLD,QUESTS,insOf,weight,TAGS,TOPICS,CITIES,DISTRICTS,SLOTS,DAY,GOAL,NP,GROUPS,SOURCES,SRC,TYPE,FIELD,B,CAPPED,LVMAX,BAR,MILES,cover,signal,appeal,capOf,fits,connect,reaches,runFor,feedFor,visit,ctxOf,owned,buyPrice,lvPrice,buySource,nodePrice,upgrade,PRICE,MAX,buy,powerCap,powerLoad,stock,ceiling,slotOf,dayOf,weekend,travel,away,init,start,step};
 if(typeof module!=='undefined')module.exports=API;else root.Sim=API;})(typeof window!=='undefined'?window:globalThis);
