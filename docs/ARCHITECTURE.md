@@ -96,3 +96,6 @@ cd ../pc99 && python3 build.py
 - Все условия «Только если» на одно событие смотрят на состояние до него; стирания выполняются раньше записей.
 - Тесты: `cd soc1 && node test.js && python3 build.py`, затем сервер из `soc1/out` на 8769 и `python3 play.py`.
 
+## soc2 — «Интерес без лайков» (проба)
+- `soc2/sim.js` — люди, замеры, модули цепочки, счёт; `ui.js`, `shell.html`; `build.py` → `out/index.html`. `calib.js` — таблица результатов разных цепочек.
+- Тесты: `cd soc2 && node test.js && python3 build.py`, затем сервер из `soc2/out` на 8770 и `python3 play.py`.
