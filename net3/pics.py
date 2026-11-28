@@ -6,7 +6,7 @@ def uri(im,q=78):
     b=io.BytesIO();im.convert('RGB').save(b,'JPEG',quality=q,optimize=True);return 'data:image/jpeg;base64,'+base64.b64encode(b.getvalue()).decode()
 # Соцсеть анонимная: люди скрывают лица, на аватарках нарисованные картинки (net3/ava, ComfyUI на компьютере автора, SD 1.5).
 avas=sorted(glob.glob('ava/*.jpg'))
-def ava(f): return uri(ImageOps.fit(Image.open(f).convert('RGB'),(96,96),Image.LANCZOS),82)
+def ava(f): return uri(ImageOps.fit(Image.open(f).convert('RGB'),(96,96),Image.LANCZOS),72)
 P={}
 for f in sorted(glob.glob('art/t*.jpg')):
     P.setdefault(int(os.path.basename(f)[1:].split('_')[0]),[]).append(uri(ImageOps.fit(Image.open(f),(320,200),Image.LANCZOS),72))

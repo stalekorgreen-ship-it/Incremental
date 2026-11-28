@@ -95,6 +95,7 @@ function summary(S,G,n,I,o,ctx,p,R){const src=source(G,n.id,'tab');if(!src||!I.t
   const quick=!where&&src.type==='table'&&by.length===1&&by[0]==='word'&&aggs.every(a=>a.f==='count')&&!!(S.tab&&S.tab[src.id]&&S.tab[src.id].cols.includes('word'));
   let raw=quick?[]:rowsOf(S,G,src,R,ctx,p,only);
   if(where==='me:id')raw=raw.filter(r=>r.id===p.i);else if(list){const k=where.slice(3);raw=raw.filter(r=>list.has(r[k]));}
+  if(!quick)o.picked=raw.length;
   rows=quick?countWords(S,S.tab[src.id]).map(r=>aggs.length?r:{word:r.word}):by.length||aggs.length?aggregate(raw,by,aggs):raw.map(r=>({...r}));
   const second=source(G,n.id,'add');let lookup=null,jk=null;if(second){const sc=outCols(G,second);jk=by.filter(k=>sc.includes(k));lookup=new Map();for(const r of rowsOf(S,G,second,R,ctx,p,{word:true}))lookup.set(jk.map(k=>r[k]).join('|'),r);}
   const get=(r,k)=>{if(k.startsWith('2.')){const x=lookup&&lookup.get(jk.map(z=>r[z]).join('|'));return x?x[k.slice(2)]:undefined;}return r[k];};
