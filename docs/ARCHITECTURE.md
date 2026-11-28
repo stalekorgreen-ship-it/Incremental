@@ -75,7 +75,7 @@ python3 ui_test.py && python3 orders_test.py && python3 add_test.py
 `os.js` (рабочий стол, окна), `apps.js` (программы), `sites.js` и `wildsites.js` (51 сайт, из них 19 «диких», 3 скрытые страницы), `wild.js` (пиксельная графика), `web.js` (браузер, музыка). Игра из `net3/out/index.html` вставляется в iframe; мост `window.PC`. **Сначала собрать net3.** В SVG data-URI апостроф кодировать как `%27`, иначе пропадает фон.
 
 ## Картинки
-`net3/pics.py` собирает `net3/pics.js` из `photos/` и `net3/art/t{тема}_{номер}.jpg`; запускать после замены картинок. `net3/blockicons.js` — значки блоков. Обои `pc99/wall.jpg` вшивает `pc99/build.py`.
+`net3/pics.py` собирает `net3/pics.js` из `net3/ava/` и `net3/art/t{тема}_{номер}.jpg`; запускать после замены картинок. `net3/blockicons.js` — значки блоков. Обои `pc99/wall.jpg` вшивает `pc99/build.py`.
 
 ## Автотестер схем (net3)
 `auto.js`: схема как дерево, оценка, случайный поиск, мутации. `refs.js` эталоны, `survey.js` и `holdout.js` проверка на новых мирах, `dyn.js` поиск в живом мире (пишет `dyn_<id>.json`), `full.js` проверка: решение с ветками должно проходить, найденное «в лоб» — нет. `seqfull.js` все 12 испытаний подряд на заработанные деньги.

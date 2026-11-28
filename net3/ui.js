@@ -35,7 +35,7 @@ function changed(){armed=null;render();update();save();}
 const ownedList=()=>M.SOURCES.filter(s=>S.src[s.id]);
 const portType=(n,port,dir)=>(dir==='out'?M.B[n.type].outs:M.insOf(G,n)).find(i=>i[0]===port)[2];
 function render(){const w=$('#world');w.querySelectorAll('.node').forEach(e=>e.remove());
- for(const n of G.nodes){const d=document.createElement('div');d.className='node';d.dataset.id=n.id;d.dataset.kind=n.type;d.style.cssText=`left:${n.x}px;top:${n.y}px;--c:${COLOR[n.type]}`;
+ for(const n of G.nodes){const d=document.createElement('div');d.className='node'+(n.fold?' fold':'');d.dataset.id=n.id;d.dataset.kind=n.type;d.style.cssText=`left:${n.x}px;top:${n.y}px;--c:${COLOR[n.type]}`;
   let set='';if(n.type==='signal')set=`<div class="set"><select data-set="src">${n.p.src?'':'<option value="">— выбери источник —</option>'}${ownedList().map(s=>`<option value="${s.id}"${n.p.src===s.id?' selected':''}>${s.name}</option>`).join('')}</select></div>`;
   if(n.type==='lists')set=`<div class="set seg">${[['+','смешать'],['>','подряд'],['−','убрать']].map(([m,t])=>`<button data-mode="${m}" class="${n.p.mode===m?'on':''}">${t}</button>`).join('')}</div>`;
   if(n.type==='rank'){const sel=(k,label,o)=>`<label>${label}<select data-set="${k}">${o.map(([v,t])=>`<option value="${v}"${+n.p[k]===v?' selected':''}>${t}</option>`).join('')}</select></label>`;
@@ -45,7 +45,7 @@ function render(){const w=$('#world');w.querySelectorAll('.node').forEach(e=>e.r
     if(n.type==='rank'&&t==='sig'){const from=wire&&node(wire[0]);lab=from?(from.p.src?M.SRC[from.p.src].name:from.type==='signal'?'источник не выбран':M.B[from.type].title):'+ ещё «за что баллы»';if(wire){const v=M.weight(n,id);wt=`<span class="wt"><button data-w="${id}" data-d="-0.5">−</button><i>${v>0?'+':''}${dec(v)}</i><button data-w="${id}" data-d="0.5">+</button></span>`;}}
     return`<div class="port in${wire?'':' free'}" data-port="${id}" data-dir="in"><b style="--pc:var(--${PV[t]})"></b><span class="nm">${esc(lab)}</span>${wt}</div>`;}).join('');
   const outs=M.B[n.type].outs.map(([id,label,t])=>`<div class="port out" data-port="${id}" data-dir="out"><span>${label}</span><b style="--pc:var(--${PV[t]})"></b></div>`).join('');
-  d.innerHTML=`<header title="${esc(NOTE[n.type])}"><span>${window.BICON(n.type)}${titleOf(n)}</span><button data-act="help">?</button><button data-act="del">×</button></header>${set}<div class="ports">${ins}${outs}</div><div class="live"></div>${M.CAPPED.includes(n.type)?'<button class="up" data-act="up"></button>':''}`;
+  d.innerHTML=`<header title="${esc(NOTE[n.type])}"><span>${window.BICON(n.type)}${titleOf(n)}</span><button data-act="fold" title="свернуть или развернуть блок">${n.fold?'▢':'–'}</button><button data-act="help">?</button><button data-act="del">×</button></header><div class="what">${WHAT[n.type]}</div>${needHTML(n)}${set}<div class="ports">${ins}${outs}</div><div class="live"></div>${M.CAPPED.includes(n.type)?'<button class="up" data-act="up"></button>':''}`;
   w.append(d);}
  $('#empty').style.display=G.nodes.length?'none':'';drawWires();applyView();}
 function portPos(id,port,dir){const el=nel(id),b=el&&el.querySelector(`.port[data-port="${port}"][data-dir="${dir}"] b`);if(!b)return null;let x=b.offsetLeft+7,y=b.offsetTop,e=b.offsetParent;while(e&&e!==el){x+=e.offsetLeft;y+=e.offsetTop;e=e.offsetParent;}const n=node(id);return[n.x+x,n.y+y];}
@@ -55,7 +55,7 @@ function drawWires(temp){const s=$('#wires');s.textContent='';G.wires.forEach((w
  if(temp){const p=document.createElementNS(NS,'path');(NS,'path');p.setAttribute('d',curve(temp[0],temp[1]));p.setAttribute('stroke','#fff');p.setAttribute('stroke-width','2');p.setAttribute('stroke-dasharray','6 5');s.append(p);}}
 function applyView(){$('#world').style.transform=`translate(${V.x}px,${V.y}px) scale(${V.z})`;}
 function fit(){if(!G.nodes.length)return;const st=$('#stage').getBoundingClientRect();let x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;for(const n of G.nodes){const e=nel(n.id);x0=Math.min(x0,n.x);y0=Math.min(y0,n.y);x1=Math.max(x1,n.x+e.offsetWidth);y1=Math.max(y1,n.y+e.offsetHeight);}
- V.z=Math.max(.2,Math.min(1.1,(st.width-60)/(x1-x0),(st.height-130)/(y1-y0)));V.x=(st.width-(x1-x0)*V.z)/2-x0*V.z;V.y=44-y0*V.z;applyView();}
+ V.z=Math.max(.2,Math.min(1.1,(st.width-60)/(x1-x0),(st.height-70-$('#dock').offsetHeight)/(y1-y0)));V.x=(st.width-(x1-x0)*V.z)/2-x0*V.z;V.y=44-y0*V.z;applyView();}
 function tidy(){const depth={},d=id=>{if(depth[id]!==undefined)return depth[id];depth[id]=0;const wr=G.nodes.filter(m=>m.type==='when'&&(m.p.cmds||[]).some(c=>c.c==='write'&&c.t===id)).map(m=>d(m.id)+1);return depth[id]=Math.max(0,...wr,...G.wires.filter(w=>w[2]===id).map(w=>d(w[0])+1));};G.nodes.forEach(n=>d(n.id));
  // источники ставим рядом с тем блоком, куда они ведут
  for(const n of G.nodes)if(n.type==='signal'){const to=G.wires.filter(w=>w[0]===n.id).map(w=>depth[w[2]]);if(to.length)depth[n.id]=Math.max(0,Math.min(...to)-1);}
@@ -78,38 +78,79 @@ addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-drag.sx,dy
 addEventListener('pointerup',e=>{const d=drag;drag=null;if(!d)return;if(d.kind==='wire'&&d.moved){const t=document.elementFromPoint(e.clientX,e.clientY),p=t&&t.closest('.port');arm(null);if(p)join(d.ref,portRef(p));drawWires();}else if(d.kind!=='wire')save();});
 $('#stage').addEventListener('wheel',e=>{if(e.target.closest('#drawer'))return;e.preventDefault();const r=$('#stage').getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top,z=Math.max(.2,Math.min(1.5,V.z*(e.deltaY<0?1.1:.9)));V.x=mx-(mx-V.x)*z/V.z;V.y=my-(my-V.y)*z/V.z;V.z=z;applyView();},{passive:false});
 $('#world').addEventListener('click',e=>{const el=e.target.closest('.node');if(!el)return;const n=node(el.dataset.id),b=e.target.closest('button');if(!b)return;
+ if(b.dataset.join||b.dataset.make||b.dataset.show){needClick(n,b.dataset);return;}
+ if(b.dataset.addc){addCmd(n,b.dataset.addc);return;}
+ if(b.dataset.addcol){const[i,k]=b.dataset.addcol.split(':');remember();n.p.cmds[i].cols.push(k);note('set');changed();return;}
  if(b.dataset.cdel||b.dataset.coldel||b.dataset.agdel){toolClick(n,b.dataset);return;}
  if(b.dataset.cut){remember();n.p.cut=[...String(n.p.cut||'').split(',').filter(Boolean),b.dataset.cut].join(',');note('set');changed();return;}if(b.dataset.back){remember();n.p.cut='';changed();return;}
-  if(b.dataset.act==='del')delNode(n.id);else if(b.dataset.act==='help')toast(M.B[n.type].title,NOTE[n.type]+(n.type==='signal'&&n.p.src?' '+M.SRC[n.p.src].help:''));
+  if(b.dataset.act==='fold'){n.fold=!n.fold;render();update();save();}else if(b.dataset.act==='del')delNode(n.id);else if(b.dataset.act==='help')toast(M.B[n.type].title,NOTE[n.type]+(n.type==='signal'&&n.p.src?' '+M.SRC[n.p.src].help:''));
  else if(b.dataset.act==='up'){if(M.upgrade(S,G,n.id)){sound('buy');note('buy','block');update();save();}}
  else if(b.dataset.mode){remember();n.p.mode=b.dataset.mode;note('set');changed();}
  else if(b.dataset.w){const k='w'+b.dataset.w.slice(1);n.p[k]=Math.max(-3,Math.min(3,M.weight(n,b.dataset.w)+ +b.dataset.d));note('set');changed();}});
+$('#world').addEventListener('toggle',e=>{const el=e.target.closest&&e.target.closest('.node');if(!el)return;e.target.open?openMore.add(el.dataset.id):openMore.delete(el.dataset.id);drawWires();},true);
 $('#world').addEventListener('change',e=>{if(e.target.dataset.cmd||e.target.dataset.ag){toolChange(e.target);return;}const k=e.target.dataset.set;if(!k)return;const n=node(e.target.closest('.node').dataset.id);n.p[k]=k==='src'||(T.TYPES.includes(n.type)&&k!=='top'&&k!=='min')?e.target.value:+e.target.value;if(n.type==='theme'&&k==='seed')n.p.cut='';note('set');changed();});
 // ——— приборы
 const opt=(list,cur,empty)=>(empty&&!cur?`<option value="">${empty}</option>`:'')+list.map(([v,t])=>`<option value="${v}"${String(cur)===String(v)?' selected':''}>${esc(t)}</option>`).join('');
 const sel=(k,label,list,cur,empty)=>`<label>${label}<select data-set="${k}">${opt(list,cur,empty)}</select></label>`;
 const evs=Object.entries(T.EV);
 const tableNum=()=>1+Math.max(0,...G.nodes.filter(n=>n.type==='table').map(n=>n.p.num||0));
-const titleOf=n=>n.type==='table'?'Таблица '+n.p.num:M.B[n.type].title;
+const sums=()=>G.nodes.filter(n=>n.type==='sum');
+const titleOf=n=>n.type==='table'?'Таблица '+n.p.num:n.type==='sum'&&sums().length>1?'Сводка '+(sums().indexOf(n)+1):M.B[n.type].title;
+// что это за блок, одной строкой
+const WHAT={all:'всё, что есть в сети',signal:'одно сведение о человеке',match:'делит посты: подходят и нет',lists:'складывает два списка постов',rank:'ставит лучшие посты наверх',feed:'то, что увидит человек',when:'ждёт действия человека и выполняет команды',table:'тетрадь: сюда пишут блоки «Когда»',sum:'считает по строкам таблицы',theme:'собирает тему по лайкам и словам',show:'выводит результат, чтобы его увидеть'};
+// чего блоку не хватает: вместо проводов можно нажать кнопку
+const optional=(n,port)=>(n.type==='lists'&&port==='b')||(n.type==='sum'&&port==='add')||(n.type==='rank'&&port!=='posts');
+const outName=(m,o)=>titleOf(m)+(M.B[m.type].outs.length>1?' · '+o[1]:'');
+function needHTML(n){let h='';
+ for(const[port,label,t] of M.insOf(G,n)){if(optional(n,port)||G.wires.some(w=>w[2]===n.id&&w[3]===port))continue;
+  const c=[];for(const m of [...G.nodes].reverse()){if(m===n||M.reaches(G,n.id,m.id))continue;for(const o of M.B[m.type].outs)if(M.fits(G,m.id,o[0],n.id,port))c.push(`<button data-join="${m.id}:${o[0]}:${n.id}:${port}">${esc(outName(m,o))}</button>`);}
+  const make=t==='posts'?['all','Все посты']:t==='tab'?['table','Таблица']:t==='sig'?['sum','Сводка']:null;
+  h+=`<div class="need"><span>Не подключено: ${esc(label)}. Нажми, откуда взять:</span>${c.length?c.slice(0,5).join(''):make?`<button data-make="${make[0]}:${port}">+ ${make[1]}</button>`:''}</div>`;}
+ if(n.type==='sum'&&n.p.out&&!G.wires.some(w=>w[0]===n.id)){
+  const c=[];for(const m of G.nodes){if(m===n||M.reaches(G,m.id,n.id))continue;for(const[port,label] of M.insOf(G,m))if(!G.wires.some(w=>w[2]===m.id&&w[3]===port)&&M.fits(G,n.id,'v',m.id,port))c.push(`<button data-join="${n.id}:v:${m.id}:${port}">${esc(titleOf(m))} · ${esc(label)}</button>`);}
+  h+=`<div class="need to"><span>Куда отдать результат?</span>${c.slice(0,4).join('')}<button data-show="1">+ показать в профиле</button></div>`;}
+ return h;}
+function needClick(n,d){if(d.join){const[a,ap,b,bp]=d.join.split(':');remember();if(M.connect(G,a,ap,b,bp)){note('wire');changed();}else past.pop();return;}
+ const w=nel(n.id).offsetWidth;
+ if(d.show){const m=addNode('show',null,n.x+w+90,n.y);M.connect(G,n.id,'v',m.id,'v');}
+ else{const[type,port]=d.make.split(':');let y=n.y;while(G.nodes.some(m=>Math.abs(m.x-(n.x-330))<200&&Math.abs(m.y-y)<140))y+=160;const m=addNode(type,null,n.x-330,y);if(m)M.connect(G,m.id,M.B[type].outs[0][0],n.id,port);}
+ changed();}
+const openMore=new Set();
 // среднее — награда за первое задание с приборами: сначала его надо посчитать самому
 const AVGQ=M.QUESTS.findIndex(q=>q.id==='t_online'),avgOpen=()=>S.quest>AVGQ;
 const pick=(attr,list,cur,empty)=>`<select ${attr}>${opt(list,cur,empty)}</select>`;
 function whenSet(n){const p=n.p,tables=G.nodes.filter(m=>m.type==='table');let h=sel('ev','Действие пользователя',evs,p.ev,'— выбери —');if(!p.ev)return h;
+ if(n.fold)h+=`<div class="say">${T.EV[p.ev]}: ${(p.cmds||[]).map(c=>c.c==='write'?'пишет в таблицу '+((node(c.t)||{p:{}}).p.num||'?')+' ('+(c.cols||[]).map(k=>T.COL[k]).join(', ')+')':T.CMD[c.c]+' '+(c.n||1)).join('; ')||'ничего не делает'}</div>`;
  h+='<ol class="cmds">'+(p.cmds||[]).map((c,i)=>{const x=`<button class="x" data-cdel="${i+1}" title="убрать команду">×</button>`;
   if(c.c!=='write')return`<li><div class="cl"><span>${T.CMD[c.c]}</span>${pick(`data-cmd="n" data-i="${i}" class="short"`,[[1,'1'],[2,'2'],[3,'3']],c.n||1)}${x}</div></li>`;
-  const can=T.colsFor(p.ev);return`<li><div class="cl"><span>записать строку в</span>${pick(`data-cmd="t" data-i="${i}"`,[...tables.map(t=>[t.id,'таблицу '+t.p.num]),['new','+ новую таблицу']],c.t,'— выбери —')}${x}</div><div class="cols">${(c.cols||[]).map(k=>`<button data-coldel="${i}:${k}" class="${can.includes(k)?'':'bad'}" title="убрать столбец">${T.COL[k]} ×</button>`).join('')}${pick(`data-cmd="col" data-i="${i}" class="addcol"`,can.filter(k=>!(c.cols||[]).includes(k)).map(k=>[k,k==='word'?'слова поста (по строке на слово)':T.COL[k]]),'','+ столбец')}</div></li>`;}).join('')+'</ol>';
- return h+pick('data-cmd="add" class="addcmd"',Object.entries(T.CMD),'','+ команда');}
-function sumSet(n){const p=n.p,src=T.source(G,n.id,'tab');if(!src)return'<p class="dim">Подключи таблицу ко входу «откуда строки».</p>';const inp=T.outCols(G,src);if(!inp.length)return'<p class="dim">В этой таблице пока нет столбцов: в неё никто не пишет.</p>';
+  const can=T.colsFor(p.ev);return`<li><div class="cl"><span>записать строку в</span>${pick(`data-cmd="t" data-i="${i}"`,[...tables.map(t=>[t.id,'таблицу '+t.p.num]),['new','+ новую таблицу']],c.t,'— выбери —')}${x}</div><div class="cl dim">${(c.cols||[]).length?'в строке будет:':'что записать в строку? нажми:'}</div><div class="cols">${(c.cols||[]).map(k=>`<button data-coldel="${i}:${k}" class="${can.includes(k)?'':'bad'}" title="убрать столбец">${T.COL[k]} ×</button>`).join('')}</div><div class="cols add">${can.filter(k=>!(c.cols||[]).includes(k)).map(k=>`<button data-addcol="${i}:${k}">+ ${k==='word'?'слова поста':T.COL[k]}</button>`).join('')}</div></li>`;}).join('')+'</ol>';
+ return h+(!(p.cmds||[]).length?'<div class="lb">Что сделать?</div>':'<div class="lb">И ещё:</div>')+'<div class="addbtns">'+Object.keys(T.CMD).map(k=>`<button data-addc="${k}">${CMDBTN[k]}</button>`).join('')+'</div>';}
+const CMDBTN={start:'▶ запустить секундомер',stop:'■ остановить секундомер',write:'✎ записать в таблицу'};
+function addCmd(n,v){remember();n.p.cmds=n.p.cmds||[];n.p.cmds.push(v==='write'?{c:'write',t:(G.nodes.find(m=>m.type==='table')||{}).id||'new',cols:[]}:{c:v,n:1});
+ const c=n.p.cmds[n.p.cmds.length-1];if(c.t==='new')c.t=newTable(n);note('set');changed();}
+// таблицу, созданную самой кнопкой и никому не нужную, убираем
+function dropEmptyTable(id){const t=node(id);if(!t||!t.auto||G.wires.some(w=>w[0]===id)||G.nodes.some(m=>m.type==='when'&&(m.p.cmds||[]).some(c=>c.t===id)))return;G.nodes=G.nodes.filter(m=>m!==t);}
+function newTable(n){const t={id:'n'+(G.seq++),type:'table',auto:true,x:n.x+330,y:n.y,lv:0,p:{num:tableNum()}};while(G.nodes.some(m=>Math.abs(m.x-t.x)<200&&Math.abs(m.y-t.y)<150))t.y+=170;G.nodes.push(t);return t.id;}
+function sumSet(n){const p=n.p,src=T.source(G,n.id,'tab');if(!src)return'';const inp=T.outCols(G,src);if(!inp.length)return'<p class="dim">В этой таблице пока нет столбцов: в неё никто не пишет.</p>';
  const lab=k=>T.label(k),keys=T.KEYS.filter(k=>inp.includes(k)).map(k=>[k,k==='id'?'ID человека':lab(k)]),nums=inp.filter(k=>k!=='id'&&k!=='name'&&k!=='word'&&k!=='post'),fns=Object.entries(T.FN).filter(([f])=>f==='count'||nums.length).filter(([f])=>f!=='avg'||avgOpen());
- let h=sel('where','Какие строки взять',Object.entries(T.WHERE),p.where)+sel('by','Объединить строки по',[['','не объединять'],...keys],p.by);if(p.by)h+=sel('by2','и ещё по',[['','—'],...keys.filter(k=>k[0]!==p.by)],p.by2);
- h+='<div class="lb">Что посчитать</div><ol class="cmds">'+(p.aggs||[]).map((a,i)=>`<li><div class="cl">${pick(`data-ag="f" data-i="${i}"`,fns,a.f)}${a.f==='count'?'<span></span>':pick(`data-ag="col" data-i="${i}"`,nums.map(k=>[k,lab(k)]),a.col,'— чего —')}<button class="x" data-agdel="${i+1}">×</button></div></li>`).join('')+'</ol>'+pick('data-ag="add" class="addcmd"',fns,'','+ столбец');
+ let h=`<div class="say">${sumSay(n,lab)}</div>`+sel('where','1. Какие строки берём',Object.entries(T.WHERE),p.where)+sel('by','2. Склеить в одну строки, где одинаковые',[['','не склеивать'],...keys],p.by);
+ h+='<div class="lb">3. Что посчитать</div><ol class="cmds">'+(p.aggs||[]).map((a,i)=>`<li><div class="cl">${pick(`data-ag="f" data-i="${i}"`,fns,a.f)}${a.f==='count'?'<span></span>':pick(`data-ag="col" data-i="${i}"`,nums.map(k=>[k,lab(k)]),a.col,'— чего —')}<button class="x" data-agdel="${i+1}">×</button></div></li>`).join('')+'</ol>'+pick('data-ag="add" class="addcmd"',fns,'','+ посчитать');
  const cols=T.outCols(G,n),have=cols.filter(k=>k!=='calc'&&!T.KEYS.includes(k)&&k!=='name'),all=[...have,...T.addCols(G,n)];
- if(all.length)h+=`<div class="lb">Свой столбец: одно ÷ другое</div><div class="cl">${pick('data-set="a"',[['','—'],...all.map(k=>[k,lab(k)])],p.a)}<span>÷</span>${pick('data-set="b"',[['','—'],...all.map(k=>[k,lab(k)])],p.b)}</div>`;
- if((p.aggs||[]).some(a=>a.f==='count'))h+=sel('min','Убрать редкое: «сколько раз» не меньше',[[0,'не убирать'],[2,'2'],[3,'3'],[5,'5']],p.min);
- const sortable=cols.filter(k=>k!=='name'&&!T.KEYS.includes(k));if(sortable.length)h+=sel('sort','Сначала где больше',[['','не важно'],...sortable.map(k=>[k,lab(k)])],p.sort);
- h+=sel('top','Оставить строк',[[999,'все'],[5,'5'],[6,'6'],[20,'20'],[40,'40']],p.top);
  const outs=[...cols.filter(k=>k!=='name').map(k=>[k,k==='post'?'посты (список)':k==='id'?'людей (список ID)':k==='word'?'слова (список)':'число из первой строки: '+lab(k)]),...(cols.includes('word')?[['words','посты, где есть эти слова']]:[])];
- return h+sel('out','Выдать наружу',[['','ничего'],...outs],p.out);}
+ h+=sel('out','4. Что отдать дальше',[['','ничего'],...outs],p.out);
+ let m='';if(p.by)m+=sel('by2','Склеивать ещё и по',[['','—'],...keys.filter(k=>k[0]!==p.by)],p.by2);
+ if(all.length)m+=`<div class="lb">Свой столбец: одно ÷ другое</div><div class="cl">${pick('data-set="a"',[['','—'],...all.map(k=>[k,lab(k)])],p.a)}<span>÷</span>${pick('data-set="b"',[['','—'],...all.map(k=>[k,lab(k)])],p.b)}</div>`;
+ if((p.aggs||[]).some(a=>a.f==='count'))m+=sel('min','Убрать редкое: «сколько раз» не меньше',[[0,'не убирать'],[2,'2'],[3,'3'],[5,'5']],p.min);
+ const sortable=cols.filter(k=>k!=='name'&&!T.KEYS.includes(k));if(sortable.length)m+=sel('sort','Сначала где больше',[['','не важно'],...sortable.map(k=>[k,lab(k)])],p.sort);
+ m+=sel('top','Оставить строк',[[999,'все'],[5,'5'],[6,'6'],[20,'20'],[40,'40']],p.top);
+ const used=p.by2||p.a||p.b||+p.min||p.sort||(p.top&&+p.top!==999);
+ return h+`<details class="more"${used||openMore.has(n.id)?' open':''}><summary>ещё: разделить, отсортировать, обрезать</summary>${m}</details>`;}
+// настройка сводки обычными словами
+function sumSay(n,lab){const p=n.p,who={'':'все строки','me:id':'строки этого человека','in:post':'строки с постами из списка','in:id':'строки людей из списка','in:word':'строки со словами из списка'}[p.where||''];
+ let t='Берёт '+who;if(p.by)t+=', склеивает по «'+(p.by==='id'?'ID':lab(p.by))+'»';
+ if((p.aggs||[]).length)t+=', считает: '+p.aggs.map(a=>a.f==='count'?'сколько раз':T.FN[a.f]+' ('+(a.col?lab(a.col):'?')+')').join(', ');
+ if(p.a&&p.b)t+=', делит '+lab(p.a)+' на '+lab(p.b);if(p.sort)t+=', большее ставит наверх';if(p.top&&+p.top!==999)t+=', оставляет '+p.top;
+ t+=p.out?'. Результат отдаёт дальше.':'. <b>Пока ничего не отдаёт.</b>';return t;}
 function toolSet(n){const p=n.p;let h='';
  if(n.type==='when')h=whenSet(n);
  if(n.type==='sum')h=sumSet(n);
@@ -117,10 +158,8 @@ function toolSet(n){const p=n.p;let h='';
  return h?`<div class="set tool">${h}</div>`:'';}
 function toolChange(el){const n=node(el.closest('.node').dataset.id),i=+el.dataset.i,v=el.value;if(!v)return;remember();
  if(el.dataset.cmd){const k=el.dataset.cmd;n.p.cmds=n.p.cmds||[];
-  if(k==='add')n.p.cmds.push(v==='write'?{c:'write',t:(G.nodes.find(m=>m.type==='table')||{}).id||'',cols:[]}:{c:v,n:1});
-  else if(k==='n')n.p.cmds[i].n=+v;else if(k==='col')n.p.cmds[i].cols.push(v);
-  else if(v==='new'){const t={id:'n'+(G.seq++),type:'table',x:n.x+330,y:n.y,lv:0,p:{num:tableNum()}};while(G.nodes.some(m=>Math.abs(m.x-t.x)<200&&Math.abs(m.y-t.y)<150))t.y+=170;G.nodes.push(t);n.p.cmds[i].t=t.id;}
-  else n.p.cmds[i].t=v;}
+  if(k==='n')n.p.cmds[i].n=+v;else if(k==='col')n.p.cmds[i].cols.push(v);
+  else{const old=n.p.cmds[i].t;n.p.cmds[i].t=v==='new'?newTable(n):v;dropEmptyTable(old);}}
  else{n.p.aggs=n.p.aggs||[];if(el.dataset.ag==='add'){const col=T.outCols(G,T.source(G,n.id,'tab')).filter(k=>!['id','name','word','post'].includes(k))[0]||'';n.p.aggs.push({f:v,col});}else n.p.aggs[i][el.dataset.ag]=v;}
  note('set');changed();}
 function toolClick(n,d){remember();if(d.cdel)n.p.cmds.splice(d.cdel-1,1);else if(d.agdel)n.p.aggs.splice(d.agdel-1,1);else{const[i,k]=d.coldel.split(':');n.p.cmds[i].cols=n.p.cmds[i].cols.filter(c=>c!==k);}note('set');changed();}
@@ -150,10 +189,11 @@ function toolRefresh(){for(const n of G.nodes){if(n.type!=='theme')continue;cons
   const s=el.querySelector('select[data-set="seed"]');if(s&&document.activeElement!==s&&s.options.length<2){const l=T.seeds(S,G,n,last);if(l.length){s.innerHTML=opt(l.map(k=>[k,T.form(S,k)]),n.p.seed,'— выбери —');}}}}
 // ——— нижняя панель и источники
 const DOCK=['all','signal','match','lists','rank','feed','when','table','sum','theme','show'];
-$('#dock').innerHTML=DOCK.map(t=>`<button data-add="${t}" style="--c:${COLOR[t]}" title="${esc(NOTE[t])}">${window.BICON(t)}${t==='signal'?'Что известно':M.B[t].title}</button>`).join('')+'<button id="b-src" style="--c:#c99a00">'+window.BICON('src')+'<b>Источники и мощности</b></button>';
+const GROUPS=[['Лента: что показать',DOCK.slice(0,6)],['Свои данные: следить → записать → посчитать → показать',DOCK.slice(6)]];
+$('#dock').innerHTML=GROUPS.map(([cap,list])=>`<div class="grp"><i>${cap}</i><div>`+list.map(t=>`<button data-add="${t}" style="--c:${COLOR[t]}" title="${esc(NOTE[t])}">${window.BICON(t)}${t==='signal'?'Что известно':M.B[t].title}</button>`).join('')+'</div></div>').join('')+'<button id="b-src" style="--c:#c99a00">'+window.BICON('src')+'<b>Источники и мощности</b></button>';
 $('#dock').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.id==='b-src'){$('#drawer').classList.toggle('on');b.classList.remove('new');drawer();}else{$('#drawer').classList.remove('on');addNode(b.dataset.add);}});
 const unlockAt={};M.QUESTS.forEach((q,i)=>{for(const t of q.unlock||[])unlockAt[t]=i;});
-function dockState(){for(const b of $$('#dock button[data-add]')){const t=b.dataset.add;if(unlockAt[t]!==undefined)b.hidden=S.quest<unlockAt[t];}}
+function dockState(){for(const b of $$('#dock button[data-add]')){const t=b.dataset.add;if(unlockAt[t]!==undefined)b.hidden=S.quest<unlockAt[t];}for(const g of $$('#dock .grp'))g.hidden=![...g.querySelectorAll('button')].some(b=>!b.hidden);}
 const SERVICE={servers:['Серверы','мощности под источники'],disk:['Диски','больше постов в запасе'],sales:['Отдел продаж','+13% к доходу'],ads:['Реклама сети','люди приходят быстрее']};
 let drawerKey='';const PACKED=new Set(M.QUESTS.flatMap(q=>q.srcs||[]));
 function drawer(){if(!$('#drawer').classList.contains('on'))return;const load=M.powerLoad(S,G),pc=M.powerCap(S);
@@ -256,14 +296,10 @@ function takeSnap(){const p=S.people[who],f=M.feedFor(S,G,p),v=M.visit(S,p,f.lis
 const shash=(...a)=>{let h=2166136261;for(const x of a){h^=x+0x9e3779b9;h=Math.imul(h,16777619);h^=h>>>13;}h=Math.imul(h^(h>>>16),2246822507);return((h^(h>>>15))>>>0)/4294967296;};
 const pickBy=(l,...k)=>l[(shash(...k)*l.length)|0];
 const gend=(s,i)=>s.replace(/<([^<>]*)>/g,(_,v)=>v.split('|')[i%2]||'');
-// соцсеть анонимная, лиц нет: вместо себя картинка, пиксельный узор или пустая аватарка
-const picImg=(n,cls)=>`<img class="av ${cls||''}" src="${window.PICS.ava[n]}" alt="">`;
-function avatar(i,cls){
- if(i%7===5)return`<svg class="av ${cls||''}" viewBox="0 0 10 10"><rect width="10" height="10" fill="#c3c7cc"/><circle cx="5" cy="3.9" r="1.9" fill="#fff"/><path d="M1.6 10C1.8 7.4 3.2 6.4 5 6.4S8.2 7.4 8.4 10Z" fill="#fff"/></svg>`;
- if(window.PICS&&i%6)return picImg((i*13+(i>>3))%window.PICS.ava.length,cls);
- const c=`hsl(${i*67%360},55%,42%)`;const R=(x,y,k)=>`<rect x="${x}" y="${y}" width="1" height="1" fill="${k}"/>`;let b=`<rect width="10" height="10" fill="hsl(${i*67%360},45%,86%)"/>`;
- for(let y=1;y<9;y++)for(let x=1;x<5;x++)if(shash(i,x,y)<.48)b+=R(x,y,c)+R(9-x,y,c);
- return`<svg class="av ${cls||''}" viewBox="0 0 10 10" shape-rendering="crispEdges">${b}</svg>`;}
+// соцсеть анонимная, лиц нет: нарисованная картинка вместо себя, у некоторых пустая аватарка
+function avatar(i,cls){const l=window.PICS.ava;
+ if(i%13===5)return`<svg class="av ${cls||''}" viewBox="0 0 10 10"><rect width="10" height="10" fill="#c3c7cc"/><circle cx="5" cy="3.9" r="1.9" fill="#fff"/><path d="M1.6 10C1.8 7.4 3.2 6.4 5 6.4S8.2 7.4 8.4 10Z" fill="#fff"/></svg>`;
+ return`<img class="av ${cls||''}" src="${l[(i*20+(i/l.length|0))%l.length]}" alt="">`;}
 const personFace=(i,cls)=>avatar(i,cls);
 // картинка к посту: местные посты — вид улицы, остальные — по тому, что на снимке
 function sceneSVG(seed,t){let k=0;const r=(a,b)=>a+shash(seed,++k)*(b-a)|0,hue=r(0,360);const C=(x,y,rad,f)=>`<circle cx="${x}" cy="${y}" r="${rad}" fill="${f}"/>`,R=(x,y,w,h,f,rx)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${f}" rx="${rx||0}"/>`,Pl=(d,f)=>`<path d="${d}" fill="${f}"/>`;let s='';const X=r(100,200);

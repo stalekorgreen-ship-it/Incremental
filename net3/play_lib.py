@@ -7,16 +7,16 @@ def add(t,**cfg):
     return nid
 def N(n): return f'.node[data-id="{n}"]'
 def setv(n,k,v):
-    clean()
+    clean();ev(f"document.querySelectorAll('.node[data-id=\"{n}\"] details').forEach(d=>d.open=true)")
     if k=='mode': pg.click(f'{N(n)} [data-mode="{v}"]')
     elif k=='seed':
         # список зацепок меняется на ходу, поэтому выбор ставится прямо в настройку
         ev(f"""(()=>{{const t=__game.G.nodes.find(x=>x.id==='{n}');t.p.seed='{v}';t.p.cut='';__game.render();__game.run(1)}})()""")
     else: pg.select_option(f'{N(n)} select[data-set="{k}"]',str(v))
     pg.wait_for_timeout(60)
-def cmd(n,c): clean();pg.select_option(f'{N(n)} select[data-cmd="add"]',c);pg.wait_for_timeout(60)
+def cmd(n,c): tidy();pg.click(f'{N(n)} [data-addc="{c}"]');pg.wait_for_timeout(60)
 def csel(n,kind,i,v): clean();pg.select_option(f'{N(n)} select[data-cmd="{kind}"][data-i="{i}"]',v);pg.wait_for_timeout(60)
-def col(n,i,k): csel(n,'col',i,k)
+def col(n,i,k): tidy();pg.click(f'{N(n)} [data-addcol="{i}:{k}"]');pg.wait_for_timeout(60)
 def agg(n,f,c=None):
     clean();pg.select_option(f'{N(n)} select[data-ag="add"]',f);pg.wait_for_timeout(60)
     if c:
