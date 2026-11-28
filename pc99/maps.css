@@ -1,0 +1,13 @@
+.doc .vmap,.vmap{display:flex;position:absolute;inset:0;font:11px/1.35 Tahoma,"Segoe UI",sans-serif;background:#d4d0c8;color:#000;text-align:left}
+.vm-side{width:240px;flex:none;display:flex;flex-direction:column;gap:5px;padding:6px;box-shadow:inset -1px 0 #808080}
+.vm-side h1{font:bold 15px Tahoma,"Segoe UI",sans-serif;margin:0;padding:6px 8px;color:#fff;background:linear-gradient(90deg,#0a246a,#a6caf0);display:flex;gap:7px;align-items:center}
+.vm-side h1 i{width:12px;height:12px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:#ffd23f;border:2px solid #fff}
+.vm-find{display:flex;gap:3px}.vm-find input{flex:1;min-width:0}.vm-tools{display:flex;gap:3px}.vm-tools button{flex:1}
+.vm-res{flex:1;overflow:auto;background:#fff;box-shadow:inset 1px 1px #404040,inset -1px -1px #fff;padding:4px}.vm-res p{margin:3px 4px 6px}
+.vm-res button{display:block;width:100%;text-align:left;box-shadow:none!important;background:none;padding:3px 5px}.vm-res button:hover{background:#0a246a;color:#fff}.vm-res small{display:block;opacity:.65}
+.vm-map{flex:1;position:relative;overflow:hidden;box-shadow:inset 1px 1px #404040}.vm-map canvas{position:absolute;left:0;top:0;display:block;touch-action:none;cursor:grab}
+.vm-zoom{position:absolute;right:10px;top:10px;display:flex;flex-direction:column;gap:2px}.vm-zoom button{width:28px;height:28px;font-size:17px}
+.vm-card{position:absolute;left:10px;top:10px;max-width:280px;background:#fff;border:1px solid #000;box-shadow:3px 4px 10px rgba(0,0,0,.35);padding:8px 26px 8px 10px;font-size:12px}.vm-card>button{position:absolute;right:3px;top:3px;width:17px;height:17px;padding:0}.vm-poi{font-weight:700}
+.vm-scale{position:absolute;right:10px;bottom:10px;text-align:right;font-size:11px;background:rgba(255,255,255,.85);padding:2px 6px}.vm-scale u{display:block;height:4px;border:2px solid #222;border-top:0;margin-left:auto}
+.vm-hint{position:absolute;left:10px;bottom:10px;background:#ffffe1;border:1px solid #000;padding:3px 8px}.vm-hint:empty{display:none}
+.doc.mapdoc{padding:0!important;overflow:hidden!important}

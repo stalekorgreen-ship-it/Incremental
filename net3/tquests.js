@@ -12,9 +12,9 @@ const suits=(S,p,x)=>appeal(S,p,x).a>=BAR;
 const wire=(G,n,port)=>G.wires.find(w=>w[2]===n.id&&w[3]===port);
 const Q=[];
 Q.push({id:'t_online',tool:1,kind:'прибор',title:'Сколько он сидит',unlock:['timer','table','take','show'],reward:500,hold:6,need:34,
- goal:'Сеть не знает, сколько людей в ней сидит. Измерь сам: в профиле каждого должно быть, сколько секунд в среднем длится его заход.',
+ goal:'Узнай, сколько секунд обычно длится заход у каждого человека.',
  test:(S,G,p,f)=>{const v=shown(G,f.R,'num');if(!v||!v.values.length)return false;let k=0;for(const n of G.nodes)if(n.type==='table'&&n.p.row==='person'&&n.p.how==='new'){const l=S.tab&&S.tab[n.id]&&S.tab[n.id].m[p.i];if(l)k=Math.max(k,l.length);}if(k<4)return false;const l=(p.vlog||[]).slice(-k),a=l.reduce((x,y)=>x+y,0)/l.length;return Math.abs(v.values[0]-a)<=Math.max(2,a*.06);},
- checks:(S,G)=>[counted(S,'людей, у кого в профиле верное среднее (нужно хотя бы 4 захода в таблице)',34)]});
+ checks:(S,G)=>[counted(S,'людей, у кого в профиле верное число',34)]});
 Q.push({id:'t_hold',tool:1,kind:'прибор',title:'Что его держит',unlock:[],reward:700,hold:6,need:31,
  goal:'Лайк ставят редко, а читают всё. Положи в профиль 5 постов, которые человек дочитал лучше всего. Подвох: длинный пост висит на экране долго, даже если его читают вполглаза.',
  test:(S,G,p,f)=>{const v=shown(G,f.R,'post');if(!v||v.values.length!==5)return false;const log=p.hlog||{},all=Object.values(log).map(ratio).sort((a,b)=>b-a);if(all.length<20)return false;const bar=all[4]-.05;return v.values.filter(id=>log[id]&&ratio(log[id])>=bar).length>=4;},

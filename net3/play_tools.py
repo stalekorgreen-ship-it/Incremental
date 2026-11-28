@@ -29,9 +29,15 @@ with sync_playwright() as p:
     def delete(nid): tidy();pg.click(f'.node[data-id="{nid}"] [data-act="del"]')
     def until(q,max_=1500,label=''):
         t=0
+        left=None
         while ev('__game.S.quest')<q and t<max_:
-            ev('__game.run(5)');t+=5
-        ok=ev('__game.S.quest')>=q;print(label,'ПРОЙДЕНО' if ok else 'НЕ ПРОЙДЕНО',t,'с игры');pg.wait_for_timeout(300);return ok
+            x=ev("[...document.querySelectorAll('#q-b .steps li:not(.ok)')].map(e=>e.firstChild.textContent)")
+            left=x;ev('__game.run(5)');t+=5
+        if left is not None and q>1: print('  перед победой не отмечено:',left)
+        ok=ev('__game.S.quest')>=q;
+        # объяснения: сколько шагов не отмечено выполненными в конце задания
+        if not ok: print('  объяснение:',ev("(document.querySelector('#q-b .steps li.cur')||{}).innerText"))
+        print(label,'ПРОЙДЕНО' if ok else 'НЕ ПРОЙДЕНО',t,'с игры');pg.wait_for_timeout(300);return ok
     def shot(n): tidy();pg.wait_for_timeout(400);pg.screenshot(path=f'/tmp/tools_{n}.png')
     hidden=ev("[...document.querySelectorAll('#dock button[hidden]')].length");print('скрытых приборов в начале',hidden)
     al=add('all');fd=add('feed');wire(al,fd,'posts');until(1,200,'эфир')

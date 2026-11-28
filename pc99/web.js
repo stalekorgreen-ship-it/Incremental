@@ -3,7 +3,7 @@
 const O=window.OS,{el,esc,IC}=O,$=(s,e)=>e.querySelector(s),SITES=window.SITES;
 const GAME={constructor:['work','Конструктор'],feed:['feed','ЛентаОС: лента'],people:['people','ЛентаОС: люди'],messages:['chat','ЛентаОС: переписки']};
 const gamePath=p=>Object.keys(GAME).find(k=>GAME[k][0]===p)||'constructor';
-const BOOK=[['lenta.net/constructor','Конструктор'],['lenta.net/feed','ЛентаОС'],['lenta.net/people','Люди'],['lenta.net/messages','Переписки'],['nashel.net','Нашёл!'],['katalog.net','Каталог']];
+const BOOK=[['lenta.net/constructor','Конструктор'],['lenta.net/feed','ЛентаОС'],['lenta.net/people','Люди'],['lenta.net/messages','Переписки'],['karty.net','Карты'],['nashel.net','Нашёл!'],['katalog.net','Каталог']];
 const cats=()=>[...new Set(SITES.map(s=>s.cat))];
 const link=(u,t)=>`<a href="#" data-go="${esc(u)}">${t}</a>`;
 const norm=u=>String(u).trim().toLowerCase().replace(/^[a-z]+:\/\//,'').replace(/^www\./,'').replace(/\/+$/,'');
@@ -13,6 +13,7 @@ function search(q){const w=q.toLowerCase().replace(/ё/g,'е').split(/\s+/).filt
 const form=(q)=>`<form data-search><input name="q" value="${esc(q||'')}" placeholder="что ищем?"><button>Нашёл!</button></form>`;
 function page(url){const u=norm(url),[host,...rest]=u.split('/'),path=rest.join('/');
  if(u===''||u==='home://start')return{title:'Начальная страница',html:`<div class="pg start"><h1>Интернет</h1>${form()}<h3>Закладки</h3><ul>${BOOK.map(b=>`<li>${link(b[0],b[1])} <small>${b[0]}</small></li>`).join('')}</ul><p>${link('katalog.net','Все сайты в каталоге →')}</p></div>`};
+ if(host==='karty.net')return{title:'Карты Вальдии',map:path||'',html:'<div></div>'};
  if(host==='katalog.net')return{title:'Каталог сайтов',html:`<div class="pg kat"><h1>Каталог «Все дороги»</h1><p>Сайтов в каталоге: ${SITES.length}</p><div class="cols">${cats().map(c=>`<div><h3>${c}</h3><ul>${SITES.filter(s=>s.cat===c).map(s=>`<li>${link(s.host,s.name)}<br><small>${s.tag}</small></li>`).join('')}</ul></div>`).join('')}</div></div>`};
  if(host.startsWith('nashel.net')){const m=u.match(/\?q=(.*)$/),q=m?decodeURIComponent(m[1]):'';const r=q?search(q):[];return{title:'Нашёл! — поиск',html:`<div class="pg start"><h1 style="color:#c04a00">Нашёл!</h1>${form(q)}${q?(r.length?`<p>Найдено: ${r.length}</p>`+r.map(e=>`<div class="hit">${link(e.url,e.s.name+' — '+e.p.title)}<small>${e.url}</small><span>${esc(text(e.p.html).replace(/\s+/g,' ').trim().slice(0,150))}…</span></div>`).join(''):'<p>Ничего не нашлось. Попробуйте одно слово.</p>'):`<p>Например: ${['пицца','расписание','кот','погода'].map(x=>link('nashel.net?q='+encodeURIComponent(x),x)).join(', ')}</p>`}</div>`};}
  const s=SITES.find(s=>s.host===host);const pg=s&&s.pages.find(p=>p.id===path);
@@ -53,7 +54,7 @@ function openBrowser(url){if(browser){browser.win.el.classList.remove('min');O.o
   const gameURL=u=>{const[h,p]=norm(u).split('/');return h==='lenta.net'?(GAME[p]?p:'constructor'):null;};
   function show(url){stopTune();const g=gameURL(url);addr.value=g?'lenta.net/'+g:url;
    if(g){doc.style.display='none';frame.style.display='block';win.setTitle(GAME[g][1]+' — Интернет');wantPage=GAME[g][0];if(!ready&&!frame.srcdoc){$('.status',c).textContent='Загрузка lenta.net…';frame.onload=()=>{ready=true;$('.status',c).textContent='Готово';frame.contentWindow.__game.go(wantPage);};frame.srcdoc=GAME_SRC;}else if(ready)frame.contentWindow.__game.go(wantPage);}
-   else{frame.style.display='none';doc.style.display='block';const p=page(url);doc.innerHTML=p.html;doc.style.cursor=p.wild&&p.wild.cur?`url("data:image/svg+xml,${encodeURIComponent(window.WILDKIT.art(p.wild.cur,3).replace('<svg ','<svg xmlns="http://www.w3.org/2000/svg" '))}") 2 2, auto`:'';doc.scrollTop=0;win.setTitle(p.title+' — Интернет');if(url==='home://start')addr.value='';const w=$('[data-widget]',doc);if(w)WIDGET[w.dataset.widget](w,p.site&&p.site.host);$('.status',c).textContent='Готово';}
+   else{frame.style.display='none';doc.style.display='block';const p=page(url);doc.innerHTML=p.html;doc.classList.toggle('mapdoc',p.map!==undefined);if(p.map!==undefined)window.VMapUI.mount(doc.firstElementChild,p.map);doc.style.cursor=p.wild&&p.wild.cur?`url("data:image/svg+xml,${encodeURIComponent(window.WILDKIT.art(p.wild.cur,3).replace('<svg ','<svg xmlns="http://www.w3.org/2000/svg" '))}") 2 2, auto`:'';doc.scrollTop=0;win.setTitle(p.title+' — Интернет');if(url==='home://start')addr.value='';const w=$('[data-widget]',doc);if(w)WIDGET[w.dataset.widget](w,p.site&&p.site.host);$('.status',c).textContent='Готово';}
    $('[data-n="back"]',c).disabled=pos<=0;$('[data-n="fwd"]',c).disabled=pos>=hist.length-1;O.D.browser.url=url;O.save();}
   function go(url){url=url.trim();if(!url)return;if(!/\.|:\/\//.test(url))url='nashel.net?q='+encodeURIComponent(url);url=url==='home://start'?url:norm(url);if(url==='lenta.net')url='lenta.net/feed';if(hist[pos]!==url){hist=hist.slice(0,pos+1);hist.push(url);pos++;}show(url);}
   c.addEventListener('click',e=>{const tn=e.target.closest('[data-tune]');if(tn){playTune(tn);return;}const a=e.target.closest('[data-go]');if(a){e.preventDefault();go(a.dataset.go);return;}const b=e.target.closest('[data-bm]');if(b)go(b.dataset.bm);const n=e.target.closest('[data-n]');if(n){const k=n.dataset.n;if(k==='back'&&pos>0)show(hist[--pos]);if(k==='fwd'&&pos<hist.length-1)show(hist[++pos]);if(k==='reload')show(hist[pos]);if(k==='home')go('home://start');}});
@@ -64,6 +65,7 @@ function openBrowser(url){if(browser){browser.win.el.classList.remove('min');O.o
   browser.win=win;go(url||'home://start');}});
  if(browser)browser.win=win;}
 O.app('browser','Интернет',IC.web,openBrowser);
+O.app('maps','Карты',IC.map||IC.web,()=>openBrowser('karty.net'));
 // мост для соцсети: скачанное попадает в «Загрузки» компьютера, переходы внутри сайта видны в адресной строке
 window.PC={get muted(){return!!(O.D&&O.D.settings.mute);},page:p=>browser&&browser.synced(p),download(f){const it=O.create(f.kind==='photo'?{type:'image',name:f.name.replace(/\.png$/,'.svg'),data:f.svg}:{type:'table',name:f.name,cols:f.cols,rows:f.rows},'down');return it.name;}};
 window.WEB={page,search,BOOK};
