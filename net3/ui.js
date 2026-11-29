@@ -31,7 +31,7 @@ function addNode(type,p,x,y){if(type==='feed'&&G.nodes.some(n=>n.type==='feed'))
  const st=$('#stage').getBoundingClientRect();if(x===undefined){x=(st.width*.4-V.x)/V.z;y=(st.height*.25-V.y)/V.z;while(G.nodes.some(n=>Math.abs(n.x-x)<40&&Math.abs(n.y-y)<40)){x+=45;y+=45;}}
  remember();const n={id:'n'+(G.seq++),type,x:Math.round(x),y:Math.round(y),lv:0,p:{...JSON.parse(JSON.stringify(M.B[type].p||{})),...(p||{})}};if(type==='table')n.p.num=tableNum();G.nodes.push(n);note('add',n.id);sound('add');changed();return n;}
 function delNode(id){const n=node(id);remember(n.spent);sound('del');note('del',id);if(n.spent){S.money+=n.spent;toast('Деньги вернулись','+'+num(n.spent)+' ₽ за прокачку блока');}G.nodes=G.nodes.filter(m=>m!==n);G.wires=G.wires.filter(w=>w[0]!==id&&w[2]!==id);changed();}
-function changed(){armed=null;render();update();save();}
+function changed(){armed=null;for(const p of S.people)delete p.rs;render();update();save();}
 const ownedList=()=>M.SOURCES.filter(s=>S.src[s.id]);
 const portType=(n,port,dir)=>(dir==='out'?M.B[n.type].outs:M.insOf(G,n)).find(i=>i[0]===port)[2];
 function render(){const w=$('#world');w.querySelectorAll('.node').forEach(e=>e.remove());
@@ -50,7 +50,7 @@ function render(){const w=$('#world');w.querySelectorAll('.node').forEach(e=>e.r
  $('#empty').style.display=G.nodes.length?'none':'';drawWires();applyView();}
 function portPos(id,port,dir){const el=nel(id),b=el&&el.querySelector(`.port[data-port="${port}"][data-dir="${dir}"] b`);if(!b)return null;let x=b.offsetLeft+7,y=b.offsetTop,e=b.offsetParent;while(e&&e!==el){x+=e.offsetLeft;y+=e.offsetTop;e=e.offsetParent;}const n=node(id);return[n.x+x,n.y+y];}
 const curve=(a,b)=>{const k=Math.max(50,Math.abs(b[0]-a[0])*.45);return`M${a[0]} ${a[1]}C${a[0]+k} ${a[1]} ${b[0]-k} ${b[1]} ${b[0]} ${b[1]}`;};
-function drawWires(temp){const s=$('#wires');s.textContent='';G.wires.forEach((w,i)=>{const a=portPos(w[0],w[1],'out'),b=portPos(w[2],w[3],'in');if(!a||!b)return;const g=document.createElementNS(NS,'g'),color=WIRE[portType(node(w[0]),w[1],'out')];g.innerHTML=`<path class="l" stroke="${color}" d="${curve(a,b)}"/><path class="h" data-wire="${i}" d="${curve(a,b)}"><title>убрать провод</title></path>`;s.append(g);});
+function drawWires(temp){const s=$('#wires');s.textContent='';G.wires.forEach((w,i)=>{const a=portPos(w[0],w[1],'out'),b=portPos(w[2],w[3],'in');if(!a||!b)return;const g=document.createElementNS(NS,'g'),color=WIRE[portType(node(w[0]),w[1],'out')];g.dataset.i=i;g.innerHTML=`<path class="l" stroke="${color}" d="${curve(a,b)}"/><path class="run" d="${curve(a,b)}"/><path class="h" data-wire="${i}" d="${curve(a,b)}"><title>убрать провод</title></path><text x="${(a[0]+b[0])/2}" y="${(a[1]+b[1])/2-8}"></text>`;s.append(g);});if(S)paintWires();
  for(const n of G.nodes){if(n.type!=='when')continue;for(const c of n.p.cmds||[]){if(c.c!=='write')continue;const a=nel(n.id),b=nel(c.t),m=node(c.t);if(!a||!b||!m)continue;const g=document.createElementNS(NS,'path');g.setAttribute('class','l writes');g.setAttribute('d',curve([n.x+a.offsetWidth,n.y+14],[m.x,m.y+14]));s.append(g);}}
  if(temp){const p=document.createElementNS(NS,'path');(NS,'path');p.setAttribute('d',curve(temp[0],temp[1]));p.setAttribute('stroke','#fff');p.setAttribute('stroke-width','2');p.setAttribute('stroke-dasharray','6 5');s.append(p);}}
 function applyView(){$('#world').style.transform=`translate(${V.x}px,${V.y}px) scale(${V.z})`;}
@@ -80,6 +80,7 @@ addEventListener('pointermove',e=>{if(!drag)return;const dx=e.clientX-drag.sx,dy
 addEventListener('pointerup',e=>{const d=drag;drag=null;if(!d)return;if(d.kind==='wire'&&d.moved){const t=document.elementFromPoint(e.clientX,e.clientY),p=t&&t.closest('.port');arm(null);if(p)join(d.ref,portRef(p));drawWires();}else if(d.kind!=='wire')save();});
 $('#stage').addEventListener('wheel',e=>{if(e.target.closest('#drawer'))return;e.preventDefault();const r=$('#stage').getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top,z=Math.max(.2,Math.min(1.5,V.z*(e.deltaY<0?1.1:.9)));V.x=mx-(mx-V.x)*z/V.z;V.y=my-(my-V.y)*z/V.z;V.z=z;applyView();},{passive:false});
 $('#world').addEventListener('click',e=>{const el=e.target.closest('.node');if(!el)return;const n=node(el.dataset.id),b=e.target.closest('button');if(!b)return;
+ if(b.dataset.check){openCheck(b.dataset.check==='1'?null:b.dataset.check);return;}
  if(b.dataset.join||b.dataset.make||b.dataset.show||b.dataset.next){needClick(n,b.dataset);return;}
  if(b.dataset.addc){addCmd(n,b.dataset.addc);return;}
  if(b.dataset.addcol){const[i,k]=b.dataset.addcol.split(':');remember();n.p.cmds[i].cols.push(k);note('set');changed();return;}
@@ -290,9 +291,9 @@ let guided={node:null,dock:null};
 // пока игрок сам не попросил решение, в задании только требование: ни шагов, ни обводки
 const solved=q=>S.sol===q.id;
 const solBtn=(q,what)=>`<div class="helprow"><button data-sol="${q.id}">${solved(q)?'Скрыть '+what:'💡 Показать '+what}</button></div>`;
-$('#q-b').addEventListener('click',e=>{const id=e.target.dataset&&e.target.dataset.sol;if(!id)return;S.sol=S.sol===id?'':id;if(S.sol)note('solution',id);update();save();});
+$('#q-b').addEventListener('click',e=>{if(e.target.dataset&&e.target.dataset.chk){openCheck();return;}const id=e.target.dataset&&e.target.dataset.sol;if(!id)return;S.sol=S.sol===id?'':id;if(S.sol)note('solution',id);update();save();});
 function toolPanel(q){const p=S.people[who],h=helper(q.id,S,G,p,last,esc(person(p))),t=window.THelp.T[q.id],open=solved(q),i=h.steps.findIndex(s=>!s.ok),cur=open?h.steps[i]:null;guided={node:cur&&cur.node||null,dock:cur&&cur.dock||null,next:cur&&cur.next||null};const cs=q.checks(S,G);
- return`<h2>${q.title}</h2><p class="want">${t.want}</p><p class="ex">${t.ex}</p>${open?`<ol class="steps">${h.steps.map((s,k)=>`<li class="${s.ok?'ok':k===i?'cur':'later'}">${s.text}${k===i&&s.why?`<small>${s.why}</small>`:''}</li>`).join('')}</ol>${h.now?`<div class="now">${h.now}</div>`:''}`:''}<b class="goal-h">Для победы:</b>${cs.map(c=>`<div class="check${c.ok?' ok':''}"><i>✓</i><span>${esc(c.label)}</span></div>`).join('')}${helpHTML()}${solBtn(q,'решение')}<div class="hold"><u style="width:${100*S.hold/q.hold}%"></u></div><p class="dim" style="font-size:11.5px">Награда ${num(q.reward)} ₽.</p>`;}
+ return`<h2>${q.title}</h2><p class="want">${t.want}</p><p class="ex">${t.ex}</p>${open?`<ol class="steps">${h.steps.map((s,k)=>`<li class="${s.ok?'ok':k===i?'cur':'later'}">${s.text}${k===i&&s.why?`<small>${s.why}</small>`:''}</li>`).join('')}</ol>`:''}${h.now&&(open||q.id==='t_themes')?`<div class="now">${h.now}</div>`:''}<b class="goal-h">Для победы:</b>${cs.map(c=>`<div class="check${c.ok?' ok':''}"><i>✓</i><span>${esc(c.label)}</span></div>`).join('')}${q.report?'<div class="helprow"><button data-chk="1">🔎 Разбор: что у меня не так</button></div>':''}${helpHTML()}${solBtn(q,'решение')}<div class="hold"><u style="width:${100*S.hold/q.hold}%"></u></div><p class="dim" style="font-size:11.5px">Награда ${num(q.reward)} ₽.</p>`;}
 // кнопка, на которую ссылается подсказка, всегда есть на обведённом блоке, даже если от него уже идёт провод
 function guideButton(){const el=guided.node&&guided.next&&nel(guided.node),want=guided.next,show=want==='@show',key=el?guided.node+':'+want:'';
  let moved=false;$$('.need[data-guide]').forEach(e=>{if(e.dataset.guide!==key){e.remove();moved=true;}});
@@ -328,8 +329,9 @@ function update(){const ctx=M.ctxOf(S),p=S.people[who];last=M.runFor(S,G,p,ctx);
   else if(T.TYPES.includes(n.type)){[t,warn]=toolLive(n,r,p);}
    else{t=feedPulse(n,el,r);warn=!(r.in.posts&&r.in.posts.length>=12);const list=r.in.posts;if(!t)t=list?`этому человеку: ${Math.min(60,list.length)} постов`:(warn=true,'подключи посты');}
   const jam=S.jam&&S.jam.id===n.id;if(r.load&&r.load.inn>r.load.cap){warn=true;t+=`<br>берёт только ${r.load.cap} из ${r.load.inn}: остальные не рассматриваются. Это лечит кнопка ▲`;}
-  live.innerHTML=t;live.classList.toggle('warn',warn);
+  live.innerHTML=t+(n.type==='table'||stage(n.type)?`<button class="zoomin" data-check="${n.id}">🔍 открыть крупно, все строки</button>`:'');live.classList.toggle('warn',warn);paintState(el,n,p,warn);addResult(el,n);
   const up=el.querySelector('.up');if(up){const max=(n.lv||0)>=20,c=max?0:M.nodePrice(G,n);up.textContent=max?'ур. 20 — максимум':`▲ ${M.capOf(n)} → ${M.capOf(n,(n.lv||0)+1)} постов · ${num(c)} ₽`;up.disabled=max||S.money<c;up.classList.toggle('can',!max&&S.money>=c);up.classList.toggle('hot',!!jam);}}
+paintWires();factory();
 {const dg=diagnose();$$('.node').forEach(e=>e.classList.toggle('lost',!!dg&&e.dataset.id===dg.id));}
  if(avgOpen()!==update.avg){const first=update.avg===undefined;update.avg=avgOpen();if(!first){render();setTimeout(update,0);}}dockState();toolRefresh();questPanel();markGuided();guide();
  const why=Object.entries(S.why).filter(e=>e[1]>=3).sort((a,b)=>b[1]-a[1]).slice(0,5),load=M.powerLoad(S,G),pc=M.powerCap(S);
@@ -440,6 +442,7 @@ $('#page').addEventListener('click',e=>{const b=e.target.closest('button');if(!b
  else if(d.chat){chat=+d.chat;renderPage();}else if(d.file){fileOpen=d.file;delArm=null;renderPage(true);}
  else if(d.del){if(delArm===d.del){files=files.filter(f=>f.id!==d.del);delArm=null;fileOpen=null;$('#fcount').textContent=files.length||'';save();}else delArm=d.del;renderPage(true);}});
 /*JUICE*/
+/*CHECK*/
 // ——— что весело, а что нет
 function askRate(i){rateFor=i;$('#rate-t').textContent=`«${M.QUESTS[i].title}»: как было?`;$('#rate').classList.add('on');}
 $('#rate').addEventListener('click',e=>{const b=e.target.closest('[data-rate]');if(!b)return;if(b.dataset.rate)note('rate',[rateFor,b.dataset.rate]);$('#rate').classList.remove('on');save();});
@@ -457,7 +460,7 @@ $('#rep-copy').onclick=async()=>{repText();const t=$('#rep-text');let ok=false;t
 // ——— время, меню, запуск
 function menu(on){paused=on;$('#v-menu').classList.toggle('on',on);m2=0;$('#m-new').textContent='Начать заново';if(on)save();}
 let m2=0;$('#b-menu').onclick=()=>menu(true);$('#m-go').onclick=()=>menu(false);
-addEventListener('keydown',e=>{if(e.key==='Escape'){if(armed){arm(null);return;}if($('#v-report').classList.contains('on')){$('#rep-close').click();return;}if($('#drawer').classList.contains('on')){$('#drawer').classList.remove('on');return;}menu(!paused);}});
+addEventListener('keydown',e=>{if(e.key==='Escape'){if(armed){arm(null);return;}if($('#v-check').classList.contains('on')){closeCheck();return;}if($('#v-report').classList.contains('on')){$('#rep-close').click();return;}if($('#drawer').classList.contains('on')){$('#drawer').classList.remove('on');return;}menu(!paused);}});
 $('#b-undo').onclick=undo;addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.code==='KeyZ'&&!(e.target.closest&&e.target.closest('input,textarea'))){e.preventDefault();undo();}});
 const muteText=()=>$('#m-sound').textContent=muted?'🔇 Звук выключен':'🔊 Звук включён';$('#m-sound').onclick=()=>{muted=!muted;try{localStorage.setItem('lentaos95-mute',muted?'1':'0');}catch(e){}muteText();sound('buy');};muteText();
 $('#m-new').onclick=()=>{if(!m2){m2=1;$('#m-new').textContent='Точно? Всё сотрётся';return;}fresh();boot();menu(false);};

@@ -54,7 +54,7 @@ function make(M){const Tl=M.Tl;
   s.push(chainStep(G,t,k,'div','«Деление»: секунды на посте ÷ длину поста',k&&sw(k.p.a)&&len(k.p.b),'Слева секундомер, справа длина. Иначе длинный пост всегда впереди.'));
   s.push(chainStep(G,t,k,'top','«Верхушка»: наверх «своё», оставить 5',k&&k.p.sort==='calc'&&+k.p.top===5,'Наверх те, у кого больше «своё». Сколько строк оставить: 5.'));
   s.push(chainStep(G,t,k,'give','«Выдать»: список постов',k&&k.p.out==='post'&&k.stage==='give','Выбери «список постов».'));
-  s.push(showStep(G,k,'эти посты'));const n=Object.keys(p.hlog||{}).length;s.push(step('Подожди, пока человек увидит хотя бы 20 постов',n>=20,`Выбранный человек видел ${n} из 20.`));return{steps:s,now:''};},
+  s.push(showStep(G,k,'эти посты'));const hw=written(G,'hide',['post','sw1']),ht=hw&&S.tab&&S.tab[hw.t.id],pi=ht?ht.cols.indexOf('post'):-1,n=pi<0?0:new Set((ht.m[p.i]||[]).map(r=>r[pi]).filter(x=>x!==null)).size;s.push(step('Подожди, пока в таблице наберётся 20 постов этого человека',n>=20,`В таблице постов выбранного человека: ${n} из 20.`));return{steps:s,now:''};},
  t_twins(S,G){const need=['id','post'];const s=[writeStep(G,'like',need)];const w=written(G,'like',need),t=w&&w.t;
   const F=Tl.flat(G),of=n=>{const m=n&&from(F,n,'of');return m&&m.id;};
   const mine=t&&pickChain(G,t,n=>(n.p.where==='me:id')*2+(n.p.by==='post')+(n.p.out==='post')*(n.p.where==='me:id'));

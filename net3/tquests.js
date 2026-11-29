@@ -10,22 +10,57 @@ const ratio=r=>r[0]/r[1];
 const fromTool=(G,R,top,pred)=>{const f=feed(G);if(!f)return 0;const ids=new Set();for(const n of Tl.flat(G).nodes)if(pred(n)&&reaches(G,n.id,f.id)){const v=R[n.id]&&R[n.id].out.v;if(v)for(const i of v.values)ids.add(i);}return top.filter(x=>ids.has(x.id)).length;};
 const suits=(S,p,x)=>appeal(S,p,x).a>=BAR;
 const wire=(G,n,port)=>G.wires.find(w=>w[2]===n.id&&w[3]===port);
+// ——— разбор: одна и та же функция решает «верно или нет» и объясняет игроку почему
+const R_=(ok,why,extra)=>Object.assign({ok,why},extra||{});
+// посты человека, которые попали в таблицу игрока вместе с секундомером: судим только о том, что схема могла видеть
+const inTable=(S,G,p)=>{const ids=new Set();for(const n of G.nodes){if(n.type!=='table')continue;const t=S.tab&&S.tab[n.id];if(!t)continue;const i=t.cols.indexOf('post'),at=t.cols.map((c,k)=>c.startsWith('sw')?k:-1).filter(k=>k>=0);if(i<0||!at.length)continue;for(const r of t.m[p.i]||[])if(r[i]!==null&&at.some(k=>r[k]!==null))ids.add(r[i]);}return ids;};
+const rOnline=(S,G,p,R)=>{const v=shown(G,R,'num');let k=0;for(const n of G.nodes){if(n.type!=='table')continue;const t=S.tab&&S.tab[n.id];if(!t||!t.cols.includes('id'))continue;const at=t.cols.map((c,i)=>c.startsWith('sw')?i:-1).filter(i=>i>=0);k=Math.max(k,(t.m[p.i]||[]).filter(r=>at.some(i=>r[i]!==null)).length);}
+ const mine=v&&v.values.length?v.values[0]:null,l=k?(p.vlog||[]).slice(-k):[],avg=l.length?l.reduce((a,b)=>a+b,0)/l.length:null,x={kind:'num',mine,right:avg===null?null:Math.round(avg),visits:l};
+ if(mine===null)return R_(false,'В профиль не попадает никакое число.',x);if(k<4)return R_(false,`Пока мало записей: ${k} захода из 4 нужных. Подожди.`,Object.assign(x,{wait:true}));
+ return Math.abs(mine-avg)<=Math.max(2,avg*.06)?R_(true,'Число верное.',x):R_(false,mine>avg?'Твоё число больше настоящего.':'Твоё число меньше настоящего.',x);};
+const rHold=(S,G,p,R)=>{const v=shown(G,R,'post'),log=p.hlog||{},pool=[...inTable(S,G,p)].filter(id=>log[id]),got=v?v.values:[],bar=pool.length>=5?pool.map(id=>ratio(log[id])).sort((a,b)=>b-a)[4]-.02:2;
+ const info=id=>log[id]?{id,sec:Math.round(log[id][0]),len:Math.round(log[id][1]),part:ratio(log[id])}:{id};
+ const mine=got.map(id=>Object.assign(info(id),{ok:!!log[id]&&ratio(log[id])>=bar}));
+ const best=pool.slice().sort((a,b)=>ratio(log[b])-ratio(log[a])).slice(0,5).map(id=>Object.assign(info(id),{have:got.includes(id)}));
+ const x={kind:'posts',mine,best};
+ if(pool.length<20)return R_(false,`В твоей таблице пока ${pool.length} постов этого человека с секундомером, нужно 20.`,Object.assign(x,{wait:true}));
+ if(!v)return R_(false,'В профиль не попадает список постов.',x);if(got.length!==5)return R_(false,`В профиле постов: ${got.length}, а нужно ровно 5.`,x);
+ const k=mine.filter(m=>m.ok).length; if(k<4)return R_(false,`Из твоих пяти подходят ${k}, нужно хотя бы 4.`,x);
+ // пока «просто дольше на экране» попадает так же точно, как досмотр, засчитывать нечего
+ const naive=pool.slice().sort((a,b)=>log[b][0]-log[a][0]).slice(0,5).filter(id=>ratio(log[id])>=bar).length;
+ return k>naive?R_(true,`Из твоих пяти подходят ${k}.`,x):R_(false,'По этому человеку данных пока мало, чтобы проверить ответ. Подожди.',Object.assign(x,{wait:true}));};
+// кто на самом деле похож на человека: отмечал хотя бы 2 тех же поста
+const similar=(S,p)=>{const c={};for(const x of S.posts)if(x.likers.includes(p.i))for(const i of x.likers)if(i!==p.i)c[i]=(c[i]||0)+1;return new Set(Object.keys(c).filter(i=>c[i]>=2).map(Number));};
+const fromIds=(G,R,pred)=>{const f=feed(G),ids=new Set();let some=false;if(f)for(const n of Tl.flat(G).nodes)if(pred(n)&&reaches(G,n.id,f.id)){some=true;const v=R[n.id]&&R[n.id].out.v;if(v)for(const i of v.values)ids.add(i);}return{ids,some};};
+const rTwins=(S,G,p,f)=>{const top=f.list.slice(0,10),o=fromIds(G,f.R,n=>n.type==='sum'&&n.p.where==='in:id'&&n.p.out==='post'),sim=similar(S,p);
+ const mine=top.map(x=>({id:x.id,ok:o.ids.has(x.id),note:`похожих на него лайкнули: ${x.likers.filter(i=>sim.has(i)).length}`+(o.ids.has(x.id)?' · пришёл из твоей цепочки':'')})),k=mine.filter(m=>m.ok).length,x={kind:'feed',mine,mark:'из цепочки про похожих людей'};
+ if(f.own<10)return R_(false,`Схема даёт человеку ${f.own} постов, нужно хотя бы 10.`,x);
+ if(!o.some)return R_(false,'До ленты не доходит ни один список постов, собранный по другим людям.',x);
+ if(!o.ids.size)return R_(false,'Цепочка про похожих людей доходит до ленты, но отдаёт пустой список. Открой её блоки и найди, где пропали строки.',x);
+ return R_(k>=3,`В первых десяти из цепочки про похожих: ${k}, нужно 3.`+(k<3?' Список есть, но в ленте он стоит низко или отдаёт мало постов.':''),x);};
+const rNew=(S,G,p,f)=>{const top=f.list.slice(0,10),byWords=n=>n.type==='sum'&&n.p.out==='words',cmp=n=>[n.p.a,n.p.b].some(k=>String(k).startsWith('2.')),o=fromIds(G,f.R,n=>byWords(n)&&cmp(n)),any=fromIds(G,f.R,byWords);
+ const mine=top.map(x=>{const z=!x.likers.some(i=>i!==p.i);return{id:x.id,ok:z&&o.ids.has(x.id),note:(z?'чужих лайков нет':'чужие лайки есть')+(any.ids.has(x.id)?' · найден по словам':' · не по словам')};}),k=mine.filter(m=>m.ok).length,x={kind:'feed',mine,mark:'без чужих лайков и найден по словам'};
+ if(f.own<10)return R_(false,`Схема даёт человеку ${f.own} постов, нужно хотя бы 10.`,x);
+ if(!any.some)return R_(false,'До ленты не доходит ни один список постов, найденных по словам.',x);
+ if(!o.some)return R_(false,'Слова до ленты доходят, но они не сравниваются с тем, как часто слово встречается у всех.',x);
+ if(!o.ids.size)return R_(false,'Список по словам пустой. Открой блоки цепочки и найди, где пропали строки.',x);
+ return R_(k>=2,`В первых десяти постов без чужих лайков, найденных по словам: ${k}, нужно 2.`,x);};
 const Q=[];
 Q.push({id:'t_online',tool:1,kind:'прибор',title:'Сколько он сидит',unlock:['when','table','pick','group','div','give','show'],reward:500,hold:6,need:34,
  goal:'Узнай, сколько секунд обычно длится заход у каждого человека.',
- test:(S,G,p,f)=>{const v=shown(G,f.R,'num');if(!v||!v.values.length)return false;let k=0;for(const n of G.nodes){if(n.type!=='table')continue;const t=S.tab&&S.tab[n.id];if(!t||!t.cols.includes('id'))continue;const at=t.cols.map((c,i)=>c.startsWith('sw')?i:-1).filter(i=>i>=0);const l=(t.m[p.i]||[]).filter(r=>at.some(i=>r[i]!==null));k=Math.max(k,l.length);}if(k<4)return false;const l=(p.vlog||[]).slice(-k),a=l.reduce((x,y)=>x+y,0)/l.length;return Math.abs(v.values[0]-a)<=Math.max(2,a*.06);},
+ report:(S,G,p,f)=>rOnline(S,G,p,f.R),test:(S,G,p,f)=>rOnline(S,G,p,f.R).ok,
  checks:(S,G)=>[counted(S,'людей, у кого в профиле верное число',34)]});
 Q.push({id:'t_hold',tool:1,kind:'прибор',title:'Что его держит',unlock:['top'],reward:700,hold:6,need:31,
  goal:'Лайк ставят редко, а читают всё. Положи в профиль 5 постов, которые человек дочитал лучше всего. Подвох: длинный пост висит на экране долго, даже если его читают вполглаза.',
- test:(S,G,p,f)=>{const v=shown(G,f.R,'post');if(!v||v.values.length!==5)return false;const log=p.hlog||{},all=Object.values(log).map(ratio).sort((a,b)=>b-a);if(all.length<20)return false;const bar=all[4]-.05;return v.values.filter(id=>log[id]&&ratio(log[id])>=bar).length>=4;},
+ report:(S,G,p,f)=>rHold(S,G,p,f.R),test:(S,G,p,f)=>rHold(S,G,p,f.R).ok,
  checks:(S,G)=>[counted(S,'людей, у кого 5 лучших по досмотру найдены верно (хотя бы 4 из 5)',31)]});
 Q.push({id:'t_twins',tool:1,kind:'прибор',title:'Люди как ты',unlock:[],reward:900,hold:8,need:20,
  goal:'Тем сеть не знает. Но известно, кто что отметил лайком. Найди людей, которые отмечали то же, что и этот человек, и покажи ему, что ещё отмечали они. Цепочка: мои лайки → кто ещё их ставил → что ещё они отметили.',
- test:(S,G,p,f)=>f.own>=10&&fromTool(G,f.R,f.list.slice(0,10),n=>n.type==='sum'&&n.p.where==='in:id'&&n.p.out==='post')>=3,
+ report:rTwins,test:(S,G,p,f)=>rTwins(S,G,p,f).ok,
  checks:(S,G)=>[counted(S,'людей, у кого в первых десяти хотя бы 3 поста от «похожих»',12),X.secCheck(S,75),schemeCheck(S)]});
 Q.push({id:'t_new',tool:1,kind:'прибор',title:'Пост без лайков',unlock:[],reward:1100,hold:6,need:18,
  goal:'У свежего поста нет ни одного лайка, и «похожие» его никому не покажут. Зато у него есть слова. Собери, какие слова чаще в том, что человек отмечает. «Это» и «когда» есть везде: раздели на то, как часто слово встречается у всех.',
- test:(S,G,p,f)=>{const top=f.list.slice(0,10),zero=top.filter(x=>!x.likers.some(i=>i!==p.i));return f.own>=10&&fromTool(G,f.R,zero,n=>n.type==='sum'&&n.p.out==='words'&&[n.p.a,n.p.b].some(k=>String(k).startsWith('2.')))>=2;},
+ report:rNew,test:(S,G,p,f)=>rNew(S,G,p,f).ok,
  checks:(S,G)=>[counted(S,'людей, у кого в первых десяти есть 2 поста без чужих лайков, найденных по их словам',18),X.secCheck(S,55),schemeCheck(S)]});
 // темы: чем чище слова, тем однороднее посты
 const themeInfo=(S,G,n)=>{const ctx={all:S.posts.slice().reverse()},I={},R=X.runFor(S,G,S.people[0]);for(const w of G.wires)if(w[2]===n.id)I[w[3]]={id:w[0]};const d=Tl.themeData(S,G,n,I,ctx,R),top=d.posts.slice(0,20),by=new Map(S.posts.map(x=>[x.id,x])),c={};for(const id of top){const t=by.get(id).topic;c[t]=(c[t]||0)+1;}const best=Object.entries(c).sort((a,b)=>b[1]-a[1])[0];return{n:top.length,topic:best?+best[0]:-1,pure:best?best[1]/top.length:0};};
