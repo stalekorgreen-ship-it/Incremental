@@ -11,11 +11,19 @@ const hasPost=ev=>ev==='show'||ev==='hide'||ev==='like';
 const colsFor=ev=>hasPost(ev)?['id','name','post','len','word',...SW]:ALWAYS;
 const FN={sum:'сумма',count:'сколько раз',max:'самое большое',last:'последнее',avg:'среднее'};
 const WHERE={'':'все строки','me:id':'где ID — этот человек','in:post':'где пост из списка на входе','in:id':'где ID из списка на входе','in:word':'где слово из списка на входе'};
-const TYPES=['when','table','sum','theme','show'];
+// «Сводка» разрезана на пять маленьких блоков. Движок один: цепочка блоков складывается в одну настройку (flat)
+const STAGES=['pick','group','div','top','give'],RANK={table:0,pick:1,group:2,div:3,top:4,give:5};
+const KEEP={pick:['where'],group:['by','by2','aggs'],div:['a','b'],top:['sort','top','min'],give:['out']};
+const TYPES=['when','table','sum',...STAGES,'theme','show'];
 const BLOCKS={
  when:{title:'Когда пользователь…',ins:[],outs:[],p:{ev:'',cmds:[]}},
  table:{title:'Таблица',ins:[],outs:[['tab','строки','tab']],p:{num:0}},
  sum:{title:'Сводка',ins:[],outs:[['tab','итоговая таблица','tab'],['v','что выдать','sig']],p:{where:'',by:'',by2:'',aggs:[],a:'',b:'',min:0,sort:'',top:999,out:''}},
+ pick:{title:'Отбор',ins:[],outs:[['tab','отобранные записи','tab']],p:{where:''}},
+ group:{title:'Подсчёт',ins:[],outs:[['tab','посчитанная таблица','tab']],p:{by:'',by2:'',aggs:[]}},
+ div:{title:'Деление',ins:[],outs:[['tab','таблица с долей','tab']],p:{a:'',b:''}},
+ top:{title:'Верхушка',ins:[],outs:[['tab','лучшие строки','tab']],p:{sort:'',top:999,min:0}},
+ give:{title:'Выдать',ins:[],outs:[['v','результат','sig']],p:{out:''}},
  theme:{title:'Тема по словам',ins:[['tab','кто какие слова лайкал','tab']],outs:[['v','посты темы','sig']],p:{name:'',seed:'',cut:''}},
  show:{title:'В профиль человека',ins:[['v','что показать','sig']],outs:[],p:{}}};
 
@@ -60,14 +68,24 @@ function rawRows(S,t,keys,needWords){const out=[],wi=needWords?t.cols.indexOf('w
 const label=k=>{if(!k)return'';if(COL[k])return COL[k];if(k==='count')return'сколько раз';if(k==='calc')return'свой столбец';if(k.startsWith('2.'))return'из второй: '+label(k.slice(2));const[f,c]=k.split(':');return FN[f]+': '+label(c);};
 const aggKey=a=>a.f==='count'?'count':a.f+':'+a.col;
 const source=(G,id,port)=>{const w=G.wires.find(w=>w[2]===id&&w[3]===port),m=w&&G.nodes.find(n=>n.id===w[0]);return m||null;};
+function flat(G){if(!G.nodes.some(n=>STAGES.includes(n.type)))return G;const byId=new Map(G.nodes.map(n=>[n.id,n])),into=new Map();for(const w of G.wires)into.set(w[2]+'|'+w[3],w);
+ const nodes=[],wires=G.wires.filter(w=>{const m=byId.get(w[2]);return!m||!STAGES.includes(m.type);});
+ for(const n of G.nodes){if(!STAGES.includes(n.type)){nodes.push(n);continue;}const chain=[];let c=n;while(c&&STAGES.includes(c.type)&&chain.length<12){chain.unshift(c);const w=into.get(c.id+'|tab');c=w&&byId.get(w[0]);}
+  const p={where:'',by:'',by2:'',aggs:[],a:'',b:'',min:0,sort:'',top:999,out:''};if(c)wires.push([c.id,'tab',n.id,'tab']);
+  for(const s of chain){for(const k of KEEP[s.type])if(s.p[k]!==undefined)p[k]=s.p[k];const port=s.type==='pick'?'of':s.type==='div'?'add':null,w=port&&into.get(s.id+'|'+port);if(w)wires.push([w[0],w[1],n.id,port]);}
+  nodes.push({...n,type:'sum',stage:n.type,p});}
+ return{...G,nodes,wires,flat:true};}
 // какие столбцы выйдут из блока
-function outCols(G,n,deep){if(!n||(deep||0)>6)return[];if(n.type==='table')return colsOf(G,n.id);if(n.type!=='sum')return[];const inp=outCols(G,source(G,n.id,'tab'),(deep||0)+1),r=[];
+function outCols(G,n,deep){if(!n||(deep||0)>6)return[];if(STAGES.includes(n.type)){const F=flat(G);return outCols(F,F.nodes.find(m=>m.id===n.id),deep);}if(n.type==='table')return colsOf(G,n.id);if(n.type!=='sum')return[];const inp=outCols(G,source(G,n.id,'tab'),(deep||0)+1),r=[];
+ // блок цепочки до «Подсчёта» ничего не склеивает: столбцы проходят насквозь
+ if(n.stage&&!n.p.by&&!(n.p.aggs||[]).length)return n.p.a&&n.p.b?[...inp,'calc']:inp;
  for(const k of[n.p.by,n.p.by2])if(k&&inp.includes(k)&&!r.includes(k))r.push(k);if(r.includes('id')&&inp.includes('name'))r.push('name');
  for(const a of n.p.aggs||[])if(a.f&&(a.f==='count'||inp.includes(a.col))&&!r.includes(aggKey(a)))r.push(aggKey(a));
  if(n.p.a&&n.p.b)r.push('calc');return r;}
 // столбцы второй сводки, которые можно взять в «свой столбец»
 const addCols=(G,n)=>outCols(G,source(G,n.id,'add')).filter(k=>!KEYS.includes(k)&&k!=='name').map(k=>'2.'+k);
-function insFor(G,n){const r=[['tab','откуда строки','tab']];if(String(n.p.where).startsWith('in:'))r.push(['of','список для отбора','sig']);r.push(['add','вторая сводка (по желанию)','tab']);return r;}
+function insFor(G,n){if(STAGES.includes(n.type)){const r=[['tab','записи','tab']];if(n.type==='pick'&&String(n.p.where).startsWith('in:'))r.push(['of','список для отбора','sig']);if(n.type==='div')r.push(['add','вторая таблица (по желанию)','tab']);return r;}
+ const r=[['tab','откуда строки','tab']];if(String(n.p.where).startsWith('in:'))r.push(['of','список для отбора','sig']);r.push(['add','вторая сводка (по желанию)','tab']);return r;}
 
 const num=v=>typeof v==='number'?v:0;
 function aggregate(rows,by,aggs){const groups=new Map();for(const o of rows){let key='';let skip=false;for(const k of by){if(o[k]===undefined){skip=true;break;}key+=o[k]+'|';}if(skip)continue;let g=groups.get(key);if(!g){g={n:0,o:{},acc:{}};for(const k of by)g.o[k]=o[k];if(by.includes('id')&&o.name!==undefined)g.o.name=o.name;groups.set(key,g);}g.n++;
@@ -84,6 +102,8 @@ const SPL=new Map(),split=s=>{let a=SPL.get(s);if(!a){if(SPL.size>6000)SPL.clear
 const CACHE=new WeakMap();
 // «сколько раз какое слово» по всей таблице считается напрямую, без разворачивания каждой строки
 function countWords(S,t){const c=new Map(),wi=t.cols.indexOf('word');for(const k in t.m)for(const r of t.m[k]){if(r[wi]===null)continue;for(const w of split(S.pw[r[wi]]||''))if(w)c.set(w,(c.get(w)||0)+1);}return[...c].map(([word,count])=>({word,count}));}
+// промежуточный блок цепочки считается, только когда его таблицу кто-то смотрит: иначе игра тормозит
+function lazyTab(o,id,make){let got=null;const calc=()=>{if(!got){const x={};make(x);got=x.tab||{rows:[],total:0};o.picked=x.picked;o.why=x.why;}return got;};o.tab={id,type:'tab',get rows(){return calc().rows;},get total(){return calc().total;}};}
 function summary(S,G,n,I,o,ctx,p,R){const src=source(G,n.id,'tab');if(!src||!I.tab)return;
  const inCols=outCols(G,src),by=[n.p.by,n.p.by2].filter((k,i,a)=>k&&inCols.includes(k)&&a.indexOf(k)===i),aggs=(n.p.aggs||[]).filter(a=>a.f&&(a.f==='count'||inCols.includes(a.col)));
  const where=n.p.where||'';let list=null;if(where.startsWith('in:')){const s=I.of,want={post:'post',id:'man',word:'word'}[where.slice(3)];if(!s){o.why='подключи список для отбора';return;}if(s.type!==want){o.why='на вход «список для отбора» нужны '+({post:'посты',man:'люди',word:'слова'}[want]);return;}list=new Set(s.values);}
@@ -91,7 +111,7 @@ function summary(S,G,n,I,o,ctx,p,R){const src=source(G,n.id,'tab');if(!src||!I.t
  const personal=!!where||src.type!=='table'||!!n.p.b&&n.p.b.startsWith('2.');const ck='s'+n.id;let rows=!personal&&ctx[ck];
  // общая сводка по всем строкам тяжёлая: пересчитываем её не чаще раза в секунду игры
  let shared=null;if(!personal&&!rows){let m=CACHE.get(S);if(!m)CACHE.set(S,m=new Map());const tb=S.tab&&S.tab[src.id],key=S.t+'|'+src.id+'|'+JSON.stringify(n.p)+'|'+(tb?tb.sig:'');const c=m.get(n.id);if(c&&c.key===key)rows=c.rows;else shared={m,key};}
- if(!rows){const needWord=by.includes('word')||where==='in:word'||aggs.some(a=>a.col==='word');const only={word:needWord};if(where==='me:id')only.ids=new Set([p.i]);if(where==='in:id')only.ids=list;
+ if(!rows){const needWord=n.stage&&!by.length&&!aggs.length&&inCols.includes('word')||by.includes('word')||where==='in:word'||aggs.some(a=>a.col==='word');const only={word:needWord};if(where==='me:id')only.ids=new Set([p.i]);if(where==='in:id')only.ids=list;
   const quick=!where&&src.type==='table'&&by.length===1&&by[0]==='word'&&aggs.every(a=>a.f==='count')&&!!(S.tab&&S.tab[src.id]&&S.tab[src.id].cols.includes('word'));
   let raw=quick?[]:rowsOf(S,G,src,R,ctx,p,only);
   if(where==='me:id')raw=raw.filter(r=>r.id===p.i);else if(list){const k=where.slice(3);raw=raw.filter(r=>list.has(r[k]));}
@@ -110,7 +130,7 @@ function summary(S,G,n,I,o,ctx,p,R){const src=source(G,n.id,'tab');if(!src||!I.t
  const top=+n.p.top||999,full=rows.length;if(top<999)rows=rows.slice(0,top);o.tab={id:n.id,type:'tab',rows,total:full};
  const out=n.p.out;if(!out)return;const cols=outCols(G,n);
  if(out==='words'){if(!cols.includes('word'))return;const rank=n.p.sort||(cols.includes('calc')?'calc':'count'),W=rows.slice(0,25).map(r=>[r.word,r[rank]===undefined?1:r[rank]]);o.v={type:'post',values:postsByWords(ctx,W,60,new Set(p.seen||[])),words:W.slice(0,12).map(a=>a[0])};return;}
- if(!cols.includes(out))return;const values=rows.map(r=>r[out]).filter(v=>v!==undefined);
+ if(!cols.includes(out))return;let values=rows.map(r=>r[out]).filter(v=>v!==undefined);if(n.stage&&(out==='post'||out==='id'||out==='word'))values=[...new Set(values)];
  if(out==='post')o.v={type:'post',values};else if(out==='id')o.v={type:'man',values};else if(out==='word')o.v={type:'word',values};else if(out==='name')o.v={type:'note',values:[],text:values.slice(0,5).join(', ')};
  else o.v={type:'num',values:values.length?[Math.round(values[0]*100)/100>=10?Math.round(values[0]):Math.round(values[0]*100)/100]:[]};}
 // насколько слово характерно: доля у этих людей против доли у всех
@@ -142,6 +162,7 @@ const STOP=new Set('что это как все так уже она они ег
 function run(S,G,n,I,o,ctx,p,R){
  if(n.type==='table'){if(colsOf(G,n.id).length){tableData(S,G,n.id);o.tab={id:n.id,type:'tab'};}}
  else if(n.type==='sum')summary(S,G,n,I,o,ctx,p,R);
+ else if(STAGES.includes(n.type)){const F=ctx.flat&&ctx.flat.of===G?ctx.flat.g:(ctx.flat={of:G,g:flat(G)}).g;const J={...I};for(const w of F.wires)if(w[2]===n.id&&w[3]!=='tab'){const r=R[w[0]];if(r&&r.out[w[1]])J[w[3]]=r.out[w[1]];}const v=F.nodes.find(m=>m.id===n.id);if(n.type==='give')summary(S,F,v,J,o,ctx,p,R);else if(J.tab)lazyTab(o,n.id,x=>summary(S,F,v,J,x,ctx,p,R));}
  else if(n.type==='theme'){const d=themeData(S,G,n,I,ctx,R);if(d.ready&&n.p.seed){const t=d.m[p.i]||{};const fits=d.aud.includes(p.i)||d.words.filter(a=>(t[a[0]]||0)>=2).length>=3;const sn=new Set(p.seen||[]);o.v={type:'post',values:fits?d.posts.filter(i=>!sn.has(i)):[],theme:true,fits};}}}
-const API={EV,CMD,COL,SW,FN,WHERE,KEYS,TYPES,BLOCKS,NAMES,wordsOf,form,fullSec,eventsOf,colsFor,colsOf,outCols,addCols,insFor,label,aggKey,source,writers,tableData,rawRows,record,run,themeData,seeds};
+const API={STAGES,RANK,flat,EV,CMD,COL,SW,FN,WHERE,KEYS,TYPES,BLOCKS,NAMES,wordsOf,form,fullSec,eventsOf,colsFor,colsOf,outCols,addCols,insFor,label,aggKey,source,writers,tableData,rawRows,record,run,themeData,seeds};
 if(typeof module!=='undefined')module.exports=API;else root.Tools=API;})(typeof window!=='undefined'?window:globalThis);

@@ -23,16 +23,24 @@ with sync_playwright() as p:
             i+=1
         return w
     def summ(src,where=None,by=None,aggs=(),**kw):
-        s=add('sum');wire(src,s,'tab','tab')
-        if where: setv(s,'where',where)
-        if by: setv(s,'by',by)
-        for a in aggs: agg(s,*a)
-        for k,v in kw.items(): setv(s,k,v)
-        return s
+        p=dict(kw);c=[src]
+        def st(t,**cfg):
+            n=add(t);wire(c[-1],n,'tab','tab');[setv(n,k,v) for k,v in cfg.items()];c.append(n);return n
+        if where: st('pick',where=where)
+        if by or aggs:
+            g=st('group',**({'by':by} if by else {}));[agg(g,*a) for a in aggs]
+        if 'a' in p:
+            d=st('div')
+            if 'add' in p: wire(p['add'],d,'add','tab')
+            setv(d,'a',p['a']);setv(d,'b',p['b'])
+        t={k:p[k] for k in ('sort','top','min') if k in p}
+        if t: st('top',**t)
+        if 'out' in p: st('give',out=p['out'])
+        return c[-1]
     when('in','start');when('out','stop','write',cols=['id','name','sw1']);t1=table()
     s1=summ(t1,'me:id','id',[('sum',),('count',)],a='sum:sw1',b='count',out='calc');sh=add('show');wire(s1,sh,'v','v');shot('1')
     until(2,600,'1 сколько сидит')
-    print('среднее открылось:',ev(f"""!!document.querySelector('.node[data-id="{s1}"] select[data-ag="add"] option[value="avg"]')"""))
+    print('среднее открылось:',ev(f"""!!document.querySelector('.node[data-kind="group"] select[data-ag="add"] option[value="avg"]')"""))
     when('show','start');when('hide','stop','write',cols=['id','post','len','sw1']);t2=table()
     s2=summ(t2,'me:id','post',[('last','sw1'),('last','len')],a='last:sw1',b='last:len',sort='calc',top=5,out='post');wire(s2,sh,'v','v');shot('2')
     until(3,900,'2 что держит')
@@ -44,8 +52,7 @@ with sync_playwright() as p:
     until(4,2000,'3 люди как ты')
     when('show','write',cols=['word']);t4=table()
     base=summ(t4,None,'word',[('count',)])
-    tw=summ(t3,'me:id','word',[('count',)]);wire(base,tw,'add','tab')
-    for k,v in dict(a='count',b='2.count',min=2,sort='calc',top=20,out='words').items(): setv(tw,k,v)
+    tw=summ(t3,'me:id','word',[('count',)],add=base,a='count',b='2.count',min=2,sort='calc',top=20,out='words')
     m2=add('match');wire(al,m2,'posts');wire(tw,m2,'sig','v');mix=add('lists',mode='+');wire(m2,mix,'a','yes');wire(ls,mix,'b');wire(mix,fd,'posts');shot('4')
     until(5,2000,'4 пост без лайков')
     ev('__game.run(120)')
@@ -90,7 +97,7 @@ with sync_playwright() as p:
     shot('5')
     print('следующее испытание:',ev('Sim.QUESTS[__game.S.quest].title'))
     before=ev('JSON.stringify(__game.G.nodes.map(n=>n.p))')
-    print('запись сохранения:',ev("(()=>{__game.save();const k='lentaos2000-tools-2';const v=localStorage.getItem(k);if(v)return 'есть, '+Math.round(v.length/1024)+' КБ';try{localStorage.setItem('probe',JSON.stringify({S:__game.S,G:__game.G}));return 'пробная прошла, а игра не записала'}catch(e){return e.name+' '+e.message}})()"))
+    print('запись сохранения:',ev("(()=>{__game.save();const k='lentaos2000-tools-3';const v=localStorage.getItem(k);if(v)return 'есть, '+Math.round(v.length/1024)+' КБ';try{localStorage.setItem('probe',JSON.stringify({S:__game.S,G:__game.G}));return 'пробная прошла, а игра не записала'}catch(e){return e.name+' '+e.message}})()"))
     pg.reload();pg.wait_for_timeout(1000);print('после перезагрузки испытание',ev('__game.S.quest')+1,'блоков',ev('__game.G.nodes.length'),'настройки те же',before==ev('JSON.stringify(__game.G.nodes.map(n=>n.p))'))
-    t=ev("(()=>{const a=performance.now();__game.run(30);return (performance.now()-a)/30})()");print('мс на секунду игры',round(t),'сохранение КБ',ev("Math.round((localStorage.getItem('lentaos2000-tools-2')||'').length/1024)"))
+    t=ev("(()=>{const a=performance.now();__game.run(30);return (performance.now()-a)/30})()");print('мс на секунду игры',round(t),'сохранение КБ',ev("Math.round((localStorage.getItem('lentaos2000-tools-3')||'').length/1024)"))
     print('ошибки:',errs[:5]);b.close()

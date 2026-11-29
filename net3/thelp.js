@@ -20,49 +20,67 @@ function make(M){const Tl=M.Tl;
  function writeStep(G,ev,need){const ok=written(G,ev,need),l=lacking(G,ev,need),w=ok?ok.w:l?l.w:whens(G,ev)[0];const names=need.map(k=>k==='sw1'?'секундомер':Tl.COL[k]).join(', ');
   return step(`«Когда: ${Tl.EV[ev]}» — команда «записать строку»: ${names}`,ok,!w?'Нужен блок «Когда» с этим действием.':!l?'Добавь команду «записать строку в», выбери таблицу (или новую).':`В строке не хватает: ${l.miss.map(k=>k==='sw1'?'секундомера':Tl.COL[k]).join(', ')}. Добавь через «+ столбец».`,w||all(G,'when',n=>!n.p.ev)[0],w?null:'when');}
  function eventStep(G,ev,cmd,text){const ok=has(G,ev,cmd,undefined),w=whens(G,ev)[0]||all(G,'when',n=>!n.p.ev)[0];return step(text,ok,!whens(G,ev).length?`Возьми «Когда пользователь…» в нижней панели и выбери «${Tl.EV[ev]}».`:`В списке команд этого блока добавь «${Tl.CMD[cmd]}».`,ok||w,w?null:'when');}
- const sumsOf=(G,t)=>all(G,'sum',n=>from(G,n,'tab')===t);
- const pickSum=(G,t,score)=>{const l=sumsOf(G,t);return l.sort((a,b)=>score(b)-score(a))[0]||null;};
  const agg=(n,f,col)=>!!n&&(n.p.aggs||[]).some(a=>a.f===f&&(col===undefined||a.col===col));
- const sumStep=(text,ok,why,k,G)=>step(text,ok,k?why:'Возьми «Сводку» и протяни оранжевый провод из таблицы во вход «откуда строки».',k||all(G,'sum',n=>!from(G,n,'tab'))[0],k?null:'sum');
- const toShow=(G,k)=>k&&all(G,'show').find(n=>from(G,n,'v')===k);
- const showStep=(G,k,what)=>step(`Покажи ${what} «В профиль человека»`,toShow(G,k),'Проведи провод из «что выдать» в блок «В профиль человека».',toShow(G,k)||all(G,'show')[0],all(G,'show').length?null:'show');
+ // цепочки: каждый блок, свёрнутый вместе со всеми блоками до него (Tl.flat)
+ const NAMES_={pick:'Отбор',group:'Подсчёт',div:'Деление',top:'Верхушка',give:'Выдать'};
+ const rootOf=(G,n)=>{let c=n;for(let i=0;c&&Tl.STAGES.includes(c.type)&&i<12;i++)c=from(G,c,'tab');return c;};
+ // лучшая цепочка от таблицы t: чем дальше и чем вернее настроена, тем выше
+ function pickChain(G,t,score){const F=Tl.flat(G),l=F.nodes.filter(n=>n.type==='sum'&&n.stage&&rootOf(G,G.nodes.find(m=>m.id===n.id))===t);return l.map(n=>[score(n)*10+(n.stage==='give'),n]).sort((a,b)=>b[0]-a[0]).map(x=>x[1])[0]||null;}
+ // шаг про один блок цепочки: подсказывает, какой блок поставить и куда
+ function chainStep(G,t,k,type,text,ok,why){const real=k&&G.nodes.find(n=>n.id===k.id);let at=real;while(at&&at.type!==type&&Tl.STAGES.includes(at.type))at=from(G,at,'tab');if(at&&at.type!==type)at=null;
+  const loose=G.nodes.find(n=>n.type===type&&!from(G,n,'tab'));
+  const hint=at?why:loose?'Подключи этот блок: протяни оранжевый провод в его вход «записи».':real?`Нажми на предыдущем блоке «Что дальше?» → «+ ${NAMES_[type]}».`:`Нажми «+ ${NAMES_[type]}» под таблицей или возьми блок внизу и проведи в него оранжевый провод.`;
+  return step(text,ok,hint,at||loose||real||t,at||loose||real?null:type);}
+ const toShow=(G,k)=>k&&all(G,'show').find(n=>{const m=from(G,n,'v');return!!m&&m.id===k.id;});
+ const showStep=(G,k,what)=>step(`Покажи ${what} «В профиле человека»`,toShow(G,k),'На блоке «Выдать» нажми «+ показать в профиле».',toShow(G,k)||all(G,'show')[0]||(k&&G.nodes.find(n=>n.id===k.id)),all(G,'show').length?null:'show');
  const feed=G=>G.nodes.find(n=>n.type==='feed'),goes=(G,n)=>!!(feed(G)&&n&&M.reaches(G,n.id,feed(G).id));
- const feedStep=(G,k,text)=>step(text,goes(G,k),'«Все посты» → «Совпадение»: вход «с чем сравнить» от этой сводки. Выход «подходят» смешай с остальной лентой блоком «Списки».',k,'match');
+ const feedStep=(G,k,text)=>step(text,goes(G,k),'«Все посты» → «Совпадение»: вход «с чем сравнить» от этого блока «Выдать». Выход «подходят» смешай с остальной лентой блоком «Списки».',k,'match');
  const S_={
  t_online(S,G,p,R,who){const s=[eventStep(G,'in','start','Когда зашёл в сеть — запустить секундомер'),eventStep(G,'out','stop','Когда вышел из сети — остановить секундомер'),writeStep(G,'out',['id','sw1'])];
-  const w=written(G,'out',['id','sw1']),t=w&&w.t,k=t&&pickSum(G,t,n=>(n.p.by==='id')+(agg(n,'sum','sw1'))+agg(n,'count')+!!n.p.where+(n.p.out==='calc'));
-  s.push(sumStep('«Сводка»: считать только этого человека; одна строка — один человек',k&&k.p.where==='me:id'&&k.p.by==='id',k&&k.p.where!=='me:id'?'В пункте 1 выбери «только этого человека». Иначе отдано будет число про кого-то другого.':'пункт 2: ID человека. Тогда все заходы сольются в одну строку.',k,G));
-  s.push(sumStep('Посчитать два столбца: сумму секунд и сколько раз',agg(k,'sum','sw1')&&agg(k,'count'),'Через «+ столбец» добавь «сумма» (секундомер 1) и «сколько раз».',k,G));
+  const w=written(G,'out',['id','sw1']),t=w&&w.t,k=t&&pickChain(G,t,n=>(n.p.by==='id')+(agg(n,'sum','sw1'))+agg(n,'count')+!!n.p.where+!!n.p.a+!!n.p.out+(n.p.out==='calc'));
+  s.push(chainStep(G,t,k,'pick','«Отбор»: оставить записи только этого человека',k&&k.p.where==='me:id','Выбери «только этого человека». Иначе отдано будет число про кого-то другого.'));
+  s.push(chainStep(G,t,k,'group','«Подсчёт»: одна строка — один человек. Посчитать сумму секунд и сколько раз',k&&k.p.by==='id'&&agg(k,'sum','sw1')&&agg(k,'count'),k&&k.p.by!=='id'?'«Одна строка — это»: один человек. Тогда все заходы сольются.':'Через «+ посчитать» добавь «сумма» (секундомер 1) и «сколько раз».'));
+  s.push(chainStep(G,t,k,'div','«Деление»: сумма секунд ÷ сколько раз',k&&(k.p.a==='sum:sw1'&&k.p.b==='count'||k.p.out==='avg:sw1'),'Слева сумма секунд, справа «сколько раз».'));
   const done=k&&(k.p.out==='calc'&&k.p.a==='sum:sw1'&&k.p.b==='count'||k.p.out==='avg:sw1');
-  s.push(sumStep('Свой столбец: сумма ÷ сколько раз. Его и отдать дальше',done,!k?'':k.p.out==='sum:sw1'?'Сейчас отдаётся всё время вместе. Оно растёт с каждым заходом.':k.p.out==='count'?'Это число заходов, а не секунды.':!(k.p.a==='sum:sw1'&&k.p.b==='count')?'В «Свой столбец» поставь: слева сумму, справа «сколько раз».':'В пункт 4 выбери свой столбец.',k,G));
+  s.push(chainStep(G,t,k,'give','«Выдать»: отдать это число',done,!k?'':k.p.out==='sum:sw1'?'Сейчас отдаётся всё время вместе. Оно растёт с каждым заходом.':k.p.out==='count'?'Это число заходов, а не секунды.':'Выбери «число: своё (из «Деления»)».'));
   s.push(showStep(G,k,'число'));const tab=t&&S.tab&&S.tab[t.id],l=tab&&tab.m[p.i]||[],i=tab?tab.cols.indexOf('sw1'):-1,v=l.map(r=>r[i]).filter(x=>x!==null&&x!==undefined);
   s.push(step('Подожди, пока наберётся по 4 захода на человека',v.length>=4,`У выбранного человека записано ${v.length} из 4. Подожди или ускорь игру кнопкой «▶».`));
   let now='';if(v.length){const sh=toShow(G,k),out=sh&&R[sh.id]&&R[sh.id].in.v;now=`${who}: заходы ${v.slice(-6).join(', ')} с${v.length>6?' (и раньше ещё)':''}. Всего ${v.reduce((a,b)=>a+b,0)} ÷ ${v.length} = <b>${Math.round(v.reduce((a,b)=>a+b,0)/v.length)}</b>.${out&&out.values.length?` В профиле сейчас <b>${out.values[0]}</b>.`:''}`;}return{steps:s,now};},
  t_hold(S,G,p){const need=['id','post','len','sw1'];const s=[eventStep(G,'show','start','Когда увидел пост — запустить секундомер'),eventStep(G,'hide','stop','Когда пост ушёл с экрана — остановить секундомер'),writeStep(G,'hide',need)];
-  const w=written(G,'hide',need),t=w&&w.t,k=t&&pickSum(G,t,n=>(n.p.where==='me:id')+(n.p.by==='post')+!!n.p.a+(n.p.out==='post'));
-  s.push(sumStep('«Сводка»: строки этого человека, объединить по посту',k&&k.p.where==='me:id'&&k.p.by==='post','Пункт 1: «только этого человека». Пункт 2: «один пост».',k,G));
   const len=a=>/:len$/.test(a||''),sw=a=>/:sw1$/.test(a||'');
-  s.push(sumStep('Узнать долю: секунды на посте ÷ длину поста',k&&k.p.out&&sw(k.p.a)&&len(k.p.b),'Посчитай два столбца: «последнее» от секундомера и «последнее» от длины поста. В «Свой столбец» раздели первое на второе. Длинный пост иначе всегда впереди.',k,G));
-  s.push(sumStep('Лучшие сверху, оставить 5, выдать посты',k&&k.p.sort==='calc'&&+k.p.top===5&&k.p.out==='post','Открой «ещё»: сортировка — свой столбец, оставить 5. Пункт 4: список постов.',k,G));
+  const w=written(G,'hide',need),t=w&&w.t,k=t&&pickChain(G,t,n=>(n.p.where==='me:id')+(n.p.by==='post')+!!n.p.a+!!n.p.sort+(n.p.out==='post'));
+  s.push(chainStep(G,t,k,'pick','«Отбор»: записи только этого человека',k&&k.p.where==='me:id','Выбери «только этого человека».'));
+  s.push(chainStep(G,t,k,'group','«Подсчёт»: одна строка — один пост. Взять «последнее» от секундомера и от длины поста',k&&k.p.by==='post'&&(k.p.aggs||[]).some(a=>a.col==='sw1')&&(k.p.aggs||[]).some(a=>a.col==='len'),'«Одна строка — это»: один пост. Через «+ посчитать» добавь два столбца «последнее».'));
+  s.push(chainStep(G,t,k,'div','«Деление»: секунды на посте ÷ длину поста',k&&sw(k.p.a)&&len(k.p.b),'Слева секундомер, справа длина. Иначе длинный пост всегда впереди.'));
+  s.push(chainStep(G,t,k,'top','«Верхушка»: наверх «своё», оставить 5',k&&k.p.sort==='calc'&&+k.p.top===5,'Наверх те, у кого больше «своё». Сколько строк оставить: 5.'));
+  s.push(chainStep(G,t,k,'give','«Выдать»: список постов',k&&k.p.out==='post'&&k.stage==='give','Выбери «список постов».'));
   s.push(showStep(G,k,'эти посты'));const n=Object.keys(p.hlog||{}).length;s.push(step('Подожди, пока человек увидит хотя бы 20 постов',n>=20,`Выбранный человек видел ${n} из 20.`));return{steps:s,now:''};},
  t_twins(S,G){const need=['id','post'];const s=[writeStep(G,'like',need)];const w=written(G,'like',need),t=w&&w.t;
-  const mine=t&&pickSum(G,t,n=>(n.p.where==='me:id')*2+(n.p.by==='post'));
-  const who=t&&all(G,'sum',n=>from(G,n,'tab')===t&&n.p.where==='in:post')[0];const th=t&&all(G,'sum',n=>from(G,n,'tab')===t&&n.p.where==='in:id')[0];
+  const F=Tl.flat(G),of=n=>{const m=n&&from(F,n,'of');return m&&m.id;};
+  const mine=t&&pickChain(G,t,n=>(n.p.where==='me:id')*2+(n.p.by==='post')+(n.p.out==='post')*(n.p.where==='me:id'));
   const mineOk=mine&&mine.p.where==='me:id'&&mine.p.by==='post'&&mine.p.out==='post';
-  s.push(sumStep('Сводка №1, мои лайки: только этого человека; одна строка — один пост; отдать список постов',mineOk,'Настрой пункты 1, 2 и 4.',mine,G));
-  const whoOk=who&&from(G,who,'of')===mine&&who.p.by==='id'&&agg(who,'count')&&who.p.sort==='count'&&who.p.out==='id';
-  s.push(step('Сводка №2, похожие люди: только посты из сводки №1; одна строка — один человек; сколько раз; большее наверх; отдать список людей',whoOk,!who?'Ещё одна «Сводка» от той же таблицы: в пункте 1 выбери «только посты из» сводки №1.':from(G,who,'of')!==mine?'В пункте 1 выбери список из «что выдать» сводки №1.':'Пункт 2: один человек. Пункт 3: «сколько раз». В «ещё»: сначала где он больше, оставить 6, выдать людей.',who,who?null:'sum'));
-  const thOk=th&&from(G,th,'of')===who&&th.p.by==='post'&&th.p.out==='post'&&agg(th,'count')&&th.p.sort==='count';
-  s.push(step('Сводка №3, их лайки: только людей из сводки №2; одна строка — один пост; сколько раз; большее наверх; отдать список постов',thOk,!th?'Третья «Сводка»: в пункте 1 выбери «только людей из» сводки №2.':from(G,th,'of')!==who?'В пункте 1 выбери список из сводки №2.':'Пункт 2: один пост. Пункт 3: «сколько раз». В «ещё»: сначала где больше, выдать посты.',th,th?null:'sum'));
-  s.push(feedStep(G,th,'Подними посты из сводки №3 в ленту'));return{steps:s,now:''};},
+  const who=t&&pickChain(G,t,n=>(n.p.where==='in:post')*8+(n.p.by==='id')+agg(n,'count')+(n.p.sort==='count')+(n.p.out==='id'));
+  const whoIs=who&&who.p.where==='in:post'?who:null;const th=t&&pickChain(G,t,n=>(n.p.where==='in:id')*8+(n.p.by==='post')+agg(n,'count')+(n.p.sort==='count')+(n.p.out==='post'));
+  const thIs=th&&th.p.where==='in:id'?th:null;
+  const whoOk=whoIs&&mineOk&&of(whoIs)===mine.id&&whoIs.p.by==='id'&&agg(whoIs,'count')&&whoIs.p.sort==='count'&&whoIs.p.out==='id';
+  const thOk=thIs&&whoOk&&of(thIs)===whoIs.id&&thIs.p.by==='post'&&thIs.p.out==='post'&&agg(thIs,'count')&&thIs.p.sort==='count';
+  const chain=(n,text,ok,why)=>{const real=n&&G.nodes.find(m=>m.id===n.id);return step(text,ok,why,real||t,real?null:'pick');};
+  s.push(chain(mine,'Цепочка 1, мои лайки: Отбор (этот человек) → Подсчёт (один пост) → Выдать (список постов)',mineOk,'Собери эти три блока по очереди кнопками «Что дальше?».'));
+  s.push(chain(whoIs,'Цепочка 2, похожие люди: Отбор (посты из цепочки 1) → Подсчёт (один человек, сколько раз) → Верхушка (наверх «сколько раз», 6) → Выдать (список людей)',whoOk,!whoIs?'От той же таблицы поставь ещё один «Отбор» и выбери «только посты из …».':mineOk&&of(whoIs)!==mine.id?'В «Отборе» выбери список из конца цепочки 1.':'Проверь по очереди все четыре блока цепочки.'));
+  s.push(chain(thIs,'Цепочка 3, их лайки: Отбор (люди из цепочки 2) → Подсчёт (один пост, сколько раз) → Верхушка (наверх «сколько раз») → Выдать (список постов)',thOk,!thIs?'Ещё один «Отбор» от той же таблицы: «только людей из …».':whoOk&&of(thIs)!==whoIs.id?'В «Отборе» выбери список из конца цепочки 2.':'Проверь по очереди все блоки цепочки.'));
+  s.push(feedStep(G,thIs,'Подними посты из цепочки 3 в ленту'));return{steps:s,now:''};},
  t_new(S,G){const s=[writeStep(G,'like',['id','word']),writeStep(G,'show',['word'])];const a=written(G,'like',['id','word']),b=written(G,'show',['word']);
   const same=a&&b&&a.t===b.t;s.push(step('Это две разные таблицы',a&&b&&!same,same?'Лайки и показы пишутся в одну таблицу и перемешиваются. Для показов заведи новую.':'Сначала нужны обе записи.',b&&b.w));
-  const base=b&&!same&&pickSum(G,b.t,n=>(n.p.by==='word')+agg(n,'count'));
-  s.push(sumStep('Сводка «слова у всех»: из таблицы показов, по слову, сколько раз',base&&base.p.by==='word'&&agg(base,'count')&&!base.p.where,'Все строки, объединить по слову, столбец «сколько раз».',base,G));
-  const k=a&&!same&&pickSum(G,a.t,n=>(n.p.where==='me:id')+(n.p.by==='word')+(n.p.out==='words'));
-  s.push(sumStep('Сводка «мои слова»: из таблицы лайков, только этого человека, по слову, сколько раз',k&&k.p.where==='me:id'&&k.p.by==='word'&&agg(k,'count'),'Пункт 1: «только этого человека». Пункт 2: по слову. Столбец «сколько раз».',k,G));
-  s.push(sumStep('Отсей слова, которые есть у всех: мои разы ÷ разы у всех',k&&from(G,k,'add')===base&&base&&k.p.a==='count'&&k.p.b==='2.count'&&k.p.sort==='calc','Из сводки «слова у всех» веди провод «итоговая таблица» во вход «вторая сводка». Свой столбец: «сколько раз» ÷ «из второй: сколько раз». Сначала где он больше.',k,G));
-  s.push(sumStep('Убери случайные слова и выдай «посты, где есть эти слова»',k&&+k.p.min>=2&&+k.p.top<999&&k.p.out==='words','Открой «ещё»: убрать редкое не меньше 2, оставить 20. Пункт 4: посты, где есть эти слова.',k,G));
+  const F=Tl.flat(G),base=b&&!same&&pickChain(G,b.t,n=>(n.p.by==='word')+agg(n,'count'));
+  const baseOk=base&&base.p.by==='word'&&agg(base,'count')&&!base.p.where;
+  s.push(chainStep(G,b&&b.t,base,'group','«Слова у всех»: от таблицы показов «Подсчёт» — одна строка одно слово, сколько раз',baseOk,'«Одна строка — это»: одно слово. «+ посчитать»: сколько раз. «Отбор» тут не нужен.'));
+  const k=a&&!same&&pickChain(G,a.t,n=>(n.p.where==='me:id')+(n.p.by==='word')+agg(n,'count')+!!n.p.a+!!n.p.sort+(n.p.out==='words'));
+  s.push(chainStep(G,a&&a.t,k,'pick','«Мои слова»: от таблицы лайков «Отбор» — этот человек',k&&k.p.where==='me:id','Выбери «только этого человека».'));
+  s.push(chainStep(G,a&&a.t,k,'group','«Подсчёт»: одно слово, сколько раз',k&&k.p.by==='word'&&agg(k,'count'),'«Одна строка — это»: одно слово. «+ посчитать»: сколько раз.'));
+  const add=k&&from(F,k,'add');
+  s.push(chainStep(G,a&&a.t,k,'div','Отсеять общие слова: мои разы ÷ разы у всех',!!(k&&add&&base&&add.id===base.id&&k.p.a==='count'&&k.p.b==='2.count'),'Из «Подсчёта» слов у всех веди оранжевый провод во «вторую таблицу» этого блока. Слева «сколько раз», справа «из второй: сколько раз».'));
+  s.push(chainStep(G,a&&a.t,k,'top','«Верхушка»: наверх «своё», оставить 20, убрать редкое (меньше 2)',k&&k.p.sort==='calc'&&+k.p.min>=2&&+k.p.top<999,'Настрой все три списка.'));
+  s.push(chainStep(G,a&&a.t,k,'give','«Выдать»: посты, где есть эти слова',k&&k.p.out==='words','Выбери «посты, где есть эти слова».'));
   s.push(feedStep(G,k,'Подними найденные посты в ленту'));return{steps:s,now:''};},
  t_themes(S,G,p,R){const L=all(G,'theme'),info=M.QUESTS.find(q=>q.id==='t_themes').info;
   const ready=L.filter(n=>n.p.seed&&n.p.name&&goes(G,n)),res=ready.map(n=>({n,i:info(S,G,n)})),good=res.filter(r=>r.i.n>=6&&r.i.pure>=.6),kinds=new Set(good.map(r=>r.i.topic)).size,bad=res.find(r=>!good.includes(r));

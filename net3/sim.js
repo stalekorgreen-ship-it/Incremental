@@ -114,8 +114,8 @@ const reaches=(G,a,b)=>{const seen=new Set(),st=[a];while(st.length){const x=st.
 const outDef=(G,id,port)=>{const n=G.nodes.find(n=>n.id===id);return n&&B[n.type].outs.find(o=>o[0]===port);};
 const SLOT=/^s([1-9]|[12]\d|30)$/;
 // входы блока: у «Оценить» всегда есть один свободный
-function insOf(G,n){if(n.type==='sum')return Tl.insFor(G,n);if(n.type!=='rank')return B[n.type].ins;const used=G.wires.filter(w=>w[2]===n.id&&SLOT.test(w[3])).map(w=>+w[3].slice(1)),max=Math.max(0,...used);const r=[...B.rank.ins];for(let i=1;i<=Math.min(30,max+1);i++)r.push(['s'+i,'за что баллы','sig']);return r;}
-function fits(G,from,fp,to,tp){const o=outDef(G,from,fp),n=G.nodes.find(n=>n.id===to),i=n&&(n.type==='rank'&&SLOT.test(tp)?[tp,'','sig']:insOf(G,n).find(i=>i[0]===tp));return!!(o&&i&&o[2]===i[2]);}
+function insOf(G,n){if(n.type==='sum'||Tl.STAGES.includes(n.type))return Tl.insFor(G,n);if(n.type!=='rank')return B[n.type].ins;const used=G.wires.filter(w=>w[2]===n.id&&SLOT.test(w[3])).map(w=>+w[3].slice(1)),max=Math.max(0,...used);const r=[...B.rank.ins];for(let i=1;i<=Math.min(30,max+1);i++)r.push(['s'+i,'за что баллы','sig']);return r;}
+function fits(G,from,fp,to,tp){const o=outDef(G,from,fp),n=G.nodes.find(n=>n.id===to),m=G.nodes.find(n=>n.id===from);if(n&&tp==='tab'&&Tl.STAGES.includes(n.type)&&!(m&&Tl.RANK[m.type]<Tl.RANK[n.type]))return false;const i=n&&(n.type==='rank'&&SLOT.test(tp)?[tp,'','sig']:insOf(G,n).find(i=>i[0]===tp));return!!(o&&i&&o[2]===i[2]);}
 function connect(G,from,fp,to,tp){if(from===to||reaches(G,to,from)||!fits(G,from,fp,to,tp))return false;G.wires=G.wires.filter(w=>!(w[2]===to&&w[3]===tp));G.wires.push([from,fp,to,tp]);return true;}
 function topo(G){const order=[],seen=new Set(),visit=n=>{if(seen.has(n.id))return;seen.add(n.id);for(const w of G.wires)if(w[2]===n.id){const m=G.nodes.find(x=>x.id===w[0]);if(m)visit(m);}order.push(n);};G.nodes.forEach(visit);return order;}
 const weight=(n,slot)=>{const v=n.p['w'+slot.slice(1)];return v===undefined?1:+v;};

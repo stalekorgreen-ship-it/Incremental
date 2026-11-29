@@ -7,15 +7,15 @@ const counted=(S,label,need)=>{const k=S.people.filter(p=>p.pk).length;return ch
 // что на самом деле досмотрено: доля поста, которую человек прочитал
 const ratio=r=>r[0]/r[1];
 // посты из первых десяти, пришедшие из подходящего блока
-const fromTool=(G,R,top,pred)=>{const f=feed(G);if(!f)return 0;const ids=new Set();for(const n of G.nodes)if(pred(n)&&reaches(G,n.id,f.id)){const v=R[n.id]&&R[n.id].out.v;if(v)for(const i of v.values)ids.add(i);}return top.filter(x=>ids.has(x.id)).length;};
+const fromTool=(G,R,top,pred)=>{const f=feed(G);if(!f)return 0;const ids=new Set();for(const n of Tl.flat(G).nodes)if(pred(n)&&reaches(G,n.id,f.id)){const v=R[n.id]&&R[n.id].out.v;if(v)for(const i of v.values)ids.add(i);}return top.filter(x=>ids.has(x.id)).length;};
 const suits=(S,p,x)=>appeal(S,p,x).a>=BAR;
 const wire=(G,n,port)=>G.wires.find(w=>w[2]===n.id&&w[3]===port);
 const Q=[];
-Q.push({id:'t_online',tool:1,kind:'прибор',title:'Сколько он сидит',unlock:['when','table','sum','show'],reward:500,hold:6,need:34,
+Q.push({id:'t_online',tool:1,kind:'прибор',title:'Сколько он сидит',unlock:['when','table','pick','group','div','give','show'],reward:500,hold:6,need:34,
  goal:'Узнай, сколько секунд обычно длится заход у каждого человека.',
  test:(S,G,p,f)=>{const v=shown(G,f.R,'num');if(!v||!v.values.length)return false;let k=0;for(const n of G.nodes){if(n.type!=='table')continue;const t=S.tab&&S.tab[n.id];if(!t||!t.cols.includes('id'))continue;const at=t.cols.map((c,i)=>c.startsWith('sw')?i:-1).filter(i=>i>=0);const l=(t.m[p.i]||[]).filter(r=>at.some(i=>r[i]!==null));k=Math.max(k,l.length);}if(k<4)return false;const l=(p.vlog||[]).slice(-k),a=l.reduce((x,y)=>x+y,0)/l.length;return Math.abs(v.values[0]-a)<=Math.max(2,a*.06);},
  checks:(S,G)=>[counted(S,'людей, у кого в профиле верное число',34)]});
-Q.push({id:'t_hold',tool:1,kind:'прибор',title:'Что его держит',unlock:[],reward:700,hold:6,need:31,
+Q.push({id:'t_hold',tool:1,kind:'прибор',title:'Что его держит',unlock:['top'],reward:700,hold:6,need:31,
  goal:'Лайк ставят редко, а читают всё. Положи в профиль 5 постов, которые человек дочитал лучше всего. Подвох: длинный пост висит на экране долго, даже если его читают вполглаза.',
  test:(S,G,p,f)=>{const v=shown(G,f.R,'post');if(!v||v.values.length!==5)return false;const log=p.hlog||{},all=Object.values(log).map(ratio).sort((a,b)=>b-a);if(all.length<20)return false;const bar=all[4]-.05;return v.values.filter(id=>log[id]&&ratio(log[id])>=bar).length>=4;},
  checks:(S,G)=>[counted(S,'людей, у кого 5 лучших по досмотру найдены верно (хотя бы 4 из 5)',31)]});
