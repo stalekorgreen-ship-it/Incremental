@@ -2,9 +2,15 @@
 (function(root){
 const T={
 t_online:{want:'Для каждого человека узнай, сколько секунд обычно длится его заход, и положи это число ему в профиль.',ex:'Пример: Аня заходила 4 раза и сидела 40, 10, 20 и 50 секунд. В её профиле должно стоять <b>30</b>: всего 120 секунд ÷ 4 захода.'},
-t_hold:{want:'Положи в профиль каждому 5 постов. Сеть покажет ему свежие посты на те же темы. Люди должны сидеть в сети хотя бы 1 минуту 40 секунд.',ex:'Положишь то, что человеку нравится, и он зачитается. Положишь не то, и он быстро уйдёт.'},
+t_sec:{want:'Положи в профиль каждому 5 постов. Сеть покажет ему свежие посты на те же темы. Люди должны сидеть в сети хотя бы 1 минуту 50 секунд.',ex:'Положишь то, что человека держит, и он зачитается. Положишь не то, и он быстро уйдёт.'},
+t_hold:{want:'Теперь люди должны сидеть хотя бы 5 минут.',ex:'Пример: простыню он листал 60 секунд, а прочитал пятую часть. Короткий пост он читал 15 секунд и прочитал весь. Любит он второй.'},
 t_twins:{want:'Покажи человеку посты, которые отметили лайком люди, похожие на него.',ex:'Пример: Аня лайкнула посты 1 и 2. Борис тоже лайкал 1 и 2, а ещё пост 7. Значит, пост <b>7</b> стоит показать Ане.'},
 t_new:{want:'Показывай людям свежие посты, у которых ещё нет лайков. Угадывать их надо по словам.',ex:'Пример: Аня часто лайкает посты со словами «кот» и «корм». Новый пост с этими словами ей подойдёт, хотя его никто не лайкал. Слово «это» есть почти везде и ни о чём не говорит.'},
+t_tod:{want:'Показывай человеку то, что он любит именно в это время суток.',ex:'Пример: утром Аня лайкает про спорт, вечером про еду. Вечером наверху должна быть еда.'},
+t_site:{want:'Узнай по сайтам и кукам, чем человек интересуется, и покажи ему посты об этом.',ex:'Пример: Борис искал, где купить мяч. Пост с разбором мячей он прочитает целиком, хотя ничего такого не лайкал.'},
+t_city:{want:'Посты из города человека на его темы подними наверх.',ex:'Пример: футбол Борису интересен. Футбол в его городе интересен сильнее. Чужая тема из его города не нужна.'},
+t_msg:{want:'Узнай по личным сообщениям, о чём человек пишет, и покажи посты об этом.',ex:'В сообщениях нет тем, есть только слова. Слово, которое все пишут часто, ни о чём не говорит.'},
+t_voice:{want:'Узнай по микрофону, о чём человек говорит, и покажи посты об этом.',ex:'Пример: «погоду из телевизора» слышно почти у всех. Это не интерес Ани. Интерес Ани то, что у неё слышно чаще, чем у остальных.'},
 t_themes:{want:'Собери три темы: три набора слов о трёх разных вещах. Каждой дай название и подключи к ленте.',ex:'Пример: выбираешь зацепку «кот». Рядом появляются «корм», «лоток», «хвост». Лишнее слово убираешь нажатием и называешь тему «Кошатники».'}};
 const NAME={in:'человек зашёл',show:'пост появился',hide:'пост ушёл',like:'поставил лайк',out:'человек вышел'};
 function make(M){const Tl=M.Tl;
@@ -35,6 +41,13 @@ function make(M){const Tl=M.Tl;
  const showStep=(G,k,what)=>{const give=k&&G.nodes.find(n=>n.id===k.id);return Object.assign(step(`Покажи ${what} «В профиле человека»`,toShow(G,k),'На обведённом блоке «Выдать» нажми «+ показать в профиле».',toShow(G,k)||give,give?null:'show'),{next:!toShow(G,k)&&give?'@show':null});};
  const feed=G=>G.nodes.find(n=>n.type==='feed'),goes=(G,n)=>!!(feed(G)&&n&&M.reaches(G,n.id,feed(G).id));
  const feedStep=(G,k,text)=>step(text,goes(G,k),'«Все посты» → «Совпадение»: вход «с чем сравнить» от этого блока «Выдать». Выход «подходят» смешай с остальной лентой блоком «Списки».',k,'match');
+ // самая частая тема человека → посты на неё → в ленту
+ function topicHelp(G,ev,need,where,label){const s=[writeStep(G,ev,need)],w=written(G,ev,need),t=w&&w.t,k=t&&pickChain(G,t,n=>(n.p.where===where)*3+(n.p.by==='topic')+!!n.p.sort+(n.p.out==='topic'));
+  s.push(chainStep(G,t,k,'pick',`«Отбор»: ${label}`,k&&k.p.where===where,`Выбери «${label}».`));
+  s.push(chainStep(G,t,k,'group','«Подсчёт»: одна строка — одна тема, сколько раз',k&&k.p.by==='topic'&&agg(k,'count'),'«Одна строка — это»: одна тема. «+ посчитать»: сколько раз.'));
+  s.push(chainStep(G,t,k,'top','«Верхушка»: наверх «сколько раз», оставить 1',k&&k.p.sort==='count'&&+k.p.top===1,'Наверх «сколько раз», одна строка.'));
+  s.push(chainStep(G,t,k,'give','«Выдать»: темы',k&&k.p.out==='topic','Выбери «темы».'));
+  s.push(feedStep(G,k,'Добавь эти посты в ленту: новые «Списки» в режиме «смешать» перед лентой'));return{steps:s,now:''};}
  const S_={
  t_online(S,G,p,R,who){const s=[eventStep(G,'in','start','Когда зашёл в сеть — запустить секундомер'),eventStep(G,'out','stop','Когда вышел из сети — остановить секундомер'),writeStep(G,'out',['id','sw1'])];
   const w=written(G,'out',['id','sw1']),t=w&&w.t,k=t&&pickChain(G,t,n=>(n.p.by==='id')+(agg(n,'sum','sw1'))+agg(n,'count')+!!n.p.where+!!n.p.a+!!n.p.out+(n.p.out==='calc'));
@@ -46,6 +59,13 @@ function make(M){const Tl=M.Tl;
   s.push(showStep(G,k,'число'));const tab=t&&S.tab&&S.tab[t.id],l=tab&&tab.m[p.i]||[],i=tab?tab.cols.indexOf('sw1'):-1,v=l.map(r=>r[i]).filter(x=>x!==null&&x!==undefined);
   s.push(step('Подожди, пока наберётся по 4 захода на человека',v.length>=4,`У выбранного человека записано ${v.length} из 4. Подожди или ускорь игру кнопкой «▶».`));
   let now='';if(v.length){const sh=toShow(G,k),out=sh&&R[sh.id]&&R[sh.id].in.v;now=`${who}: заходы ${v.slice(-6).join(', ')} с${v.length>6?' (и раньше ещё)':''}. Всего ${v.reduce((a,b)=>a+b,0)} ÷ ${v.length} = <b>${Math.round(v.reduce((a,b)=>a+b,0)/v.length)}</b>.${out&&out.values.length?` В профиле сейчас <b>${out.values[0]}</b>.`:''}`;}return{steps:s,now};},
+ t_sec(S,G,p){const need=['id','post','sw1'];const s=[eventStep(G,'show','start','Когда увидел пост — запустить секундомер'),eventStep(G,'hide','stop','Когда пост ушёл с экрана — остановить секундомер'),writeStep(G,'hide',need)];
+  const w=written(G,'hide',need),t=w&&w.t,k=t&&pickChain(G,t,n=>(n.p.where==='me:id')+(n.p.by==='post')+!!n.p.sort+(n.p.out==='post'));
+  s.push(chainStep(G,t,k,'pick','«Отбор»: записи только этого человека',k&&k.p.where==='me:id','Выбери «только этого человека».'));
+  s.push(chainStep(G,t,k,'group','«Подсчёт»: одна строка — один пост. Взять «последнее» от секундомера',k&&k.p.by==='post'&&(k.p.aggs||[]).some(a=>a.col==='sw1'),'«Одна строка — это»: один пост. Через «+ посчитать» добавь «последнее» от секундомера 1.'));
+  s.push(chainStep(G,t,k,'top','«Верхушка»: наверх те, на ком дольше сидел, оставить 5',k&&/sw1$/.test(k.p.sort||'')&&+k.p.top===5,'Наверх те, у кого больше секунд. Сколько строк оставить: 5.'));
+  s.push(chainStep(G,t,k,'give','«Выдать»: список постов',k&&k.p.out==='post'&&k.stage==='give','Выбери «список постов».'));
+  s.push(showStep(G,k,'эти посты'));const hw=written(G,'hide',['post','sw1']),ht=hw&&S.tab&&S.tab[hw.t.id],pi=ht?ht.cols.indexOf('post'):-1,n=pi<0?0:new Set((ht.m[p.i]||[]).map(r=>r[pi]).filter(x=>x!==null)).size;s.push(step('Подожди, пока в таблице наберётся 20 постов этого человека',n>=20,`В таблице постов выбранного человека: ${n} из 20.`));return{steps:s,now:''};},
  t_hold(S,G,p){const need=['id','post','len','sw1'];const s=[eventStep(G,'show','start','Когда увидел пост — запустить секундомер'),eventStep(G,'hide','stop','Когда пост ушёл с экрана — остановить секундомер'),writeStep(G,'hide',need)];
   const len=a=>/:len$/.test(a||''),sw=a=>/:sw1$/.test(a||'');
   const w=written(G,'hide',need),t=w&&w.t,k=t&&pickChain(G,t,n=>(n.p.where==='me:id')+(n.p.by==='post')+!!n.p.a+!!n.p.sort+(n.p.out==='post'));
@@ -79,9 +99,39 @@ function make(M){const Tl=M.Tl;
   s.push(chainStep(G,a&&a.t,k,'group','«Подсчёт»: одно слово, сколько раз',k&&k.p.by==='word'&&agg(k,'count'),'«Одна строка — это»: одно слово. «+ посчитать»: сколько раз.'));
   const add=k&&from(F,k,'add');
   s.push(chainStep(G,a&&a.t,k,'div','Отсеять общие слова: мои разы ÷ разы у всех',!!(k&&add&&base&&add.id===base.id&&k.p.a==='count'&&k.p.b==='2.count'),'Из «Подсчёта» слов у всех веди оранжевый провод во «вторую таблицу» этого блока. Слева «сколько раз», справа «из второй: сколько раз».'));
-  s.push(chainStep(G,a&&a.t,k,'top','«Верхушка»: наверх «своё», оставить 20, убрать редкое (меньше 2)',k&&k.p.sort==='calc'&&+k.p.min>=2&&+k.p.top<999,'Настрой все три списка.'));
+  s.push(chainStep(G,a&&a.t,k,'top','«Верхушка»: наверх «своё», оставить 20, убрать редкое (меньше 8)',k&&k.p.sort==='calc'&&+k.p.min>=5&&+k.p.top<999,'Настрой все три списка. Если редкие слова оставить, наверх вылезут случайные.'));
   s.push(chainStep(G,a&&a.t,k,'give','«Выдать»: посты, где есть эти слова',k&&k.p.out==='words','Выбери «посты, где есть эти слова».'));
   s.push(feedStep(G,k,'Подними найденные посты в ленту'));return{steps:s,now:''};},
+ t_tod(S,G){const need=['id','topic','tod'];return topicHelp(G,'like',need,'me:now','этого человека, в это же время суток');},
+ t_site(S,G){return topicHelp(G,'site',['id','topic'],'me:id','только этого человека');},
+ t_city(S,G){const s=[writeStep(G,'in',['id','city'])],w=written(G,'in',['id','city']),t=w&&w.t,k=t&&pickChain(G,t,n=>(n.p.where==='me:id')+(n.p.by==='city')+(n.p.out==='city'));
+  s.push(chainStep(G,t,k,'pick','«Отбор»: записи только этого человека',k&&k.p.where==='me:id','Выбери «только этого человека».'));
+  s.push(chainStep(G,t,k,'group','«Подсчёт»: одна строка — один город',k&&k.p.by==='city','«Одна строка — это»: один город.'));
+  s.push(chainStep(G,t,k,'give','«Выдать»: город',k&&k.p.out==='city','Выбери «город».'));
+  const m=k&&all(G,'match').find(n=>{const v=from(G,n,'sig');return v&&v.id===k.id;}),base=m&&from(G,m,'posts'),first=m&&all(G,'lists',n=>n.p.mode==='>'&&(from(G,n,'a')||{}).id===m.id)[0];
+  s.push(step('Новое «Совпадение»: сравни с городом НЕ все посты, а ту подборку, что сейчас идёт в ленту',m&&base&&base.type!=='all','Во вход «посты» веди провод из того блока, который сейчас подключён к ленте. Во вход «с чем сравнить» веди город.',m,m?null:'match'));
+  s.push(step('«Списки», режим «подряд»: сначала подходящие из города, потом вся подборка',!!(first&&base&&(from(G,first,'b')||{}).id===base.id&&goes(G,first)),'Первый список: выход «подходят». Второй список: прежняя подборка. Выход «Списков» веди в ленту.',first,first?null:'lists'));
+  return{steps:s,now:''};},
+ t_msg(S,G){const s=[writeStep(G,'msg',['id','word'])],w=written(G,'msg',['id','word']),t=w&&w.t;
+  const base=t&&pickChain(G,t,n=>(!n.p.where)*2+(n.p.by==='word')+agg(n,'count')-!!n.p.out*3),baseOk=!!(base&&base.p.by==='word'&&agg(base,'count')&&!base.p.where);
+  s.push(chainStep(G,t,base,'group','«Слова у всех»: от таблицы сообщений «Подсчёт» — одно слово, сколько раз. Без «Отбора»',baseOk,'«Одна строка — это»: одно слово. «+ посчитать»: сколько раз.'));
+  const k=t&&pickChain(G,t,n=>(n.p.where==='me:id')*3+(n.p.by==='word')+!!n.p.a+!!n.p.sort+(n.p.out==='words')),add=k&&from(Tl.flat(G),k,'add');
+  s.push(chainStep(G,t,k,'pick','Вторая цепочка от той же таблицы: «Отбор» — этот человек',k&&k.p.where==='me:id','Выбери «только этого человека».'));
+  s.push(chainStep(G,t,k,'group','«Подсчёт»: одно слово, сколько раз',k&&k.p.by==='word'&&agg(k,'count'),'«Одна строка — это»: одно слово. «+ посчитать»: сколько раз.'));
+  s.push(chainStep(G,t,k,'div','«Деление»: мои разы ÷ разы у всех',!!(k&&add&&base&&add.id===base.id&&k.p.a==='count'&&k.p.b==='2.count'),'«Слова у всех» веди во «вторую таблицу». Слева «сколько раз», справа «из второй: сколько раз».'));
+  s.push(chainStep(G,t,k,'top','«Верхушка»: наверх «своё», оставить 40, убрать редкое (меньше 8)',k&&k.p.sort==='calc'&&+k.p.min>=5&&+k.p.top>=20&&+k.p.top<999,'Настрой все три списка.'));
+  s.push(chainStep(G,t,k,'give','«Выдать»: посты, где есть эти слова',k&&k.p.out==='words','Выбери «посты, где есть эти слова».'));
+  s.push(feedStep(G,k,'Добавь найденные посты в ленту'));return{steps:s,now:''};},
+ t_voice(S,G){const s=[writeStep(G,'say',['id','topic'])],w=written(G,'say',['id','topic']),t=w&&w.t;
+  const base=t&&pickChain(G,t,n=>(!n.p.where)*2+(n.p.by==='topic')+agg(n,'count')-!!n.p.out*3),baseOk=!!(base&&base.p.by==='topic'&&agg(base,'count')&&!base.p.where);
+  s.push(chainStep(G,t,base,'group','«Что слышно у всех»: «Подсчёт» — одна тема, сколько раз. Без «Отбора»',baseOk,'«Одна строка — это»: одна тема. «+ посчитать»: сколько раз.'));
+  const k=t&&pickChain(G,t,n=>(n.p.where==='me:id')*3+(n.p.by==='topic')+!!n.p.a+!!n.p.sort+(n.p.out==='topic')),add=k&&from(Tl.flat(G),k,'add');
+  s.push(chainStep(G,t,k,'pick','Вторая цепочка от той же таблицы: «Отбор» — этот человек',k&&k.p.where==='me:id','Выбери «только этого человека».'));
+  s.push(chainStep(G,t,k,'group','«Подсчёт»: одна тема, сколько раз',k&&k.p.by==='topic'&&agg(k,'count'),'«Одна строка — это»: одна тема.'));
+  s.push(chainStep(G,t,k,'div','«Деление»: мои разы ÷ разы у всех',!!(k&&add&&base&&add.id===base.id&&k.p.a==='count'&&k.p.b==='2.count'),'«Что слышно у всех» веди во «вторую таблицу». Слева «сколько раз», справа «из второй: сколько раз».'));
+  s.push(chainStep(G,t,k,'top','«Верхушка»: наверх «своё», оставить 1',k&&k.p.sort==='calc'&&+k.p.top===1,'Наверх «своё», одна строка.'));
+  s.push(chainStep(G,t,k,'give','«Выдать»: темы',k&&k.p.out==='topic','Выбери «темы».'));
+  s.push(feedStep(G,k,'Добавь эти посты в ленту'));return{steps:s,now:''};},
  t_themes(S,G,p,R){const L=all(G,'theme'),info=M.QUESTS.find(q=>q.id==='t_themes').info;
   const ready=L.filter(n=>n.p.seed&&n.p.name&&goes(G,n)),res=ready.map(n=>({n,i:info(S,G,n)})),good=res.filter(r=>r.i.n>=6&&r.i.pure>=.6),kinds=new Set(good.map(r=>r.i.topic)).size,bad=res.find(r=>!good.includes(r));
   return{now:res.map(r=>`«${String(r.n.p.name).replace(/</g,'')}»: из ${r.i.n} постов об одном ${Math.round(r.i.pure*r.i.n)} ${r.i.n>=6&&r.i.pure>=.6?'✓':'✗'}`).join('<br>'),steps:[

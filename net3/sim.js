@@ -63,8 +63,8 @@ function writePost(S,name,long,author,local){if(++S.made%900===0)S.bag={};let n=
  let t=name==='новости'?(()=>{const l=TITLES[name];return l[(hash(S.seed,id,1)*l.length)|0]+TAILS[(hash(S.seed,id,2)*TAILS.length)|0];})():Tp.make(name,r,S.bag).text;
  if(local)t=LOCAL[(hash(S.seed,id,3)*LOCAL.length)|0]+'. '+t[0].toUpperCase()+t.slice(1);return t;}
 function addPost(S){const a=S.authors[ri(S,NA)],comm=rand(S)<.45?(()=>{const c=S.comms.filter(c=>c.topic===a.topic);return c[ri(S,c.length)].id;})():-1,local=a.city!==null&&rand(S)<.9,topic=rand(S)<.85?a.topic:ri(S,12),name=TOPICS[topic];
- const long=rand(S)<.42,text=writePost(S,name,long,a.id,local&&rand(S)<.5);
- S.posts.push({id:S.next++,topic,author:a.id,comm,city:local?a.city:null,district:local&&rand(S)<.9?ri(S,4):null,long,dur:long?55+ri(S,90):14+ri(S,34),fmt:['текст','фото','видео'][ri(S,3)],season:rand(S)<.24?(rand(S)<.5?'зимнее':'летнее'):null,q:Math.pow(rand(S),1.2),born:S.t,likers:[],sh:0,w:0,text});}
+ const long=rand(S)<.34,huge=long&&rand(S)<+(typeof process!=='undefined'&&process.env.HUGE||.25),text=writePost(S,name,long,a.id,local&&rand(S)<.5)+(huge?'\n\n'+writePost(S,name,true,a.id,false)+'\n\n'+writePost(S,name,true,a.id,false):'');
+ S.posts.push({id:S.next++,topic,author:a.id,comm,city:local?a.city:null,district:local&&rand(S)<.9?ri(S,4):null,long,huge,dur:long?55+ri(S,90):14+ri(S,34),fmt:['текст','фото','видео'][ri(S,3)],season:rand(S)<.24?(rand(S)<.5?'зимнее':'летнее'):null,q:Math.pow(rand(S),1.2),born:S.t,likers:[],sh:0,w:0,text});}
 // ——— что на самом деле думает человек
 const OLD=110;
 const slotOf=S=>(S.t%DAY)/(DAY/4)|0,dayOf=S=>(S.t/DAY)|0,weekend=S=>dayOf(S)%7>=5;
@@ -75,21 +75,25 @@ const travel=(S,p)=>hash(S.seed,dayOf(S),p.i,2)<.18?(p.city+1+daily(S,p,3,3))%4:
 const away=(S,p)=>hash(S.seed,dayOf(S),p.i,4)<.25;
 const spot=(S,p)=>slotOf(S)===1?p.wd:p.hd;
 const wantLong=(S,p)=>!p.phone&&!p.short&&slotOf(S)>=2;
-// насколько пост подходит человеку прямо сейчас, и что в нём мешает
-function appeal(S,p,x,prev){let a=.12+.24*x.q;const bad=[],tags=[];const plus=(v,tag)=>{a+=v;if(tag)tags.push(tag);},minus=(v,why)=>{a-=v;bad.push([v,why]);};
- const t=x.topic;if(p.liked.includes(t))plus(.23,'watch');if(t===p.liked[0])plus(.09,'rewatch');if(t===p.liked[0]||t===p.liked[1])tags.push('likes');if(t===p.hot)plus(.3,'cookies');if(t===p.shop)plus(.25,'profile');if(t===p.share)plus(.24,'reposts');if(t===p.adt)plus(.24,'ads');if(t===need(S,p))plus(.17,'search');if(t===today(S,p))plus(.14,'week');
- if(p.hate.includes(t))minus(.26,'nope');if(t===p.bore)minus(.2,'skip');
- if(p.subs.includes(x.author))plus(.15,'subs');if(p.close.includes(x.author))plus(.16,'close');if(p.saves.includes(x.author))plus(.11,'saves');if(p.talk.includes(x.author))plus(.12,'comments');if(p.blocked.includes(x.author))minus(.45,'blocks');
- if(x.comm>=0&&p.comms.includes(x.comm))plus(.16,'comm');
- if(x.likers.some(i=>p.friends.includes(i)))plus(.17,'friends');if(x.likers.some(i=>p.similar.includes(i)))plus(.17,'similar');
- const tr=travel(S,p),here=tr>=0?tr:p.city;if(x.city!==null){if(x.city===here)plus(tr>=0?.38:.24,tr>=0?'trip':'ip');if(x.city===here&&x.district!==null){if(x.district===spot(S,p))plus(.22,'home');if(x.district===p.hd||x.district===p.wd)plus(x.district===spot(S,p)?0:.13,'geo');}if(x.city!==here)minus(.24,'ip');}
- if(x.long){if(p.phone)minus(.14,'device');if(slotOf(S)<2)minus(.11,'clock');if(p.short)minus(.11,'visit');}else if(wantLong(S,p))minus(.09,'clock');
- if(p.slow&&x.fmt==='видео')minus(.24,'net');
- if(x.season==='зимнее')plus(.1);if(x.season==='летнее')minus(.2,'season');
- const old=S.t-x.born>OLD;if(x.q>.6)tags.push('hit');if(old){if(away(S,p))plus(.2);else minus(.22,'breaks');}
- if(p.seenSet&&p.seenSet.has(x.id))minus(.55,'history');
- if(prev&&prev.length>1&&prev[0]===t&&prev[1]===t)minus(.2,'mix');
- return{a,bad,tags};}
+// ——— насколько пост попал в человека. Тема решает почти всё, остальное усиливает попадание.
+// чужое — пролистывает; своя тема — читает, но от неё устаёт; своя тема из своего города — отлично;
+// то, что он сам только что искал или обсуждал, — читает целиком
+// кроме трёх увлечений у человека есть то, чего по лайкам не узнать: что он смотрит на сайтах, о чём пишет и о чём говорит вслух
+const hid=new WeakMap();
+function inner(S,p){let m=hid.get(p);if(!m){const rest=[];for(let t=0;t<12;t++)if(!p.liked.includes(t))rest.push(t);const take=salt=>rest.splice((hash(S.seed,p.i,salt)*rest.length)|0,1)[0];hid.set(p,m={site:take(101),msg:take(102),voice:take(103)});}return m;}
+// какое из увлечений у него сейчас на первом месте: зависит от времени суток
+const hourT=(S,p)=>p.liked[(slotOf(S)+p.i)%3];
+function appeal(S,p,x,prev){const bad=[],tags=[];const t=x.topic,h=inner(S,p),core=p.liked.includes(t);let a,kind=0;
+ // простыня: целиком её не читает никто, а листается она долго. Секунд много, а прочитана малая часть
+ if(x.huge){a=.08+.38*hash(x.id,p.i,55)+(core||t===h.site||t===h.msg||t===h.voice?.06:0);if(p.seenSet&&p.seenSet.has(x.id))a-=.55;return{a,bad:[[.5,'taste']],tags,kind:0};}
+ if(t===h.voice){a=.94+.1*x.q;kind=3;tags.push('voice');}else if(t===h.msg){a=.9+.1*x.q;kind=3;tags.push('msg');}else if(t===h.site){a=.9+.1*x.q;kind=3;tags.push('cookies');}
+ else if(core){a=.63+.1*x.q;kind=2;tags.push('likes');if(t===hourT(S,p)){a+=.2;tags.push('clock');}}
+ else{a=.07+.14*x.q;bad.push([.5,'taste']);}
+ if(x.city!==null){if(x.city===p.city){a+=kind?.2:.08;tags.push('ip');}else a-=.05;}
+ if(p.seenSet&&p.seenSet.has(x.id)){a-=.55;bad.push([.55,'history']);}
+ // усталость: чем больше таких же постов только что было, тем хуже читается следующий
+ let same=0;if(prev)for(const v of prev)if(v===t)same++;if(same){const d=same*(kind===3?.05:.11);a-=d;bad.push([d,'mix']);}
+ return{a,bad,tags,kind};}
 // ——— что про него знает сеть: зависит от купленного источника и его уровня
 const LVMAX=8,cover=L=>L<=0?0:Math.min(.97,.55*Math.pow(1.13,L-1)+.001);
 function signal(S,id,p){const L=S.src[id]||0;if(!L)return[];const k=SOURCES.indexOf(SRC[id]);const some=(list)=>list.filter((v,j)=>hash(S.seed,p.i,k,j,77)<cover(L));const one=v=>some([v]);
@@ -147,9 +151,12 @@ function recommend(S,p,list,ids){const log=p.hlog||{},want=ids.map(i=>log[i]&&lo
  return Object.assign(top.concat(list.filter(x=>!taken.has(x.id))).slice(0,60),{added:top.map(x=>x.id)});}
 // один визит: человек листает, пока хватает терпения
 const BAR=.64;
-function visit(S,p,list,live){p.seenSet=new Set(p.seen);let pat=1,sec=0,k=0;const prev=[],why={},rows=[];for(const x of list){const{a,bad,tags}=appeal(S,p,x,prev);const w=Math.max(.03,Math.min(1,a));sec+=(30+x.dur*.3)*w+3;k++;pat=Math.min(2.2,pat+(w-BAR)*(w<BAR?1.15:.8));prev.unshift(x.topic);prev.length=Math.min(prev.length,2);
-  if(live){x.sh++;x.w+=w;if(w>.74&&!x.likers.includes(p.i)){x.likers.push(p.i);if(x.likers.length>12)x.likers.shift();}}
-  if(w<BAR){if(bad.length){bad.sort((a,b)=>b[0]-a[0]);why[bad[0][1]]=(why[bad[0][1]]||0)+1;}else why.taste=(why.taste||0)+1;}rows.push({x,w,bad,tags});if(pat<=0)break;}
+function visit(S,p,list,live){p.seenSet=new Set(p.seen);let pat=1,sec=0,k=0;const prev=[],why={},rows=[];for(const x of list){const{a,bad,tags,kind}=appeal(S,p,x,prev);const w=Math.max(.03,Math.min(1,a));sec+=Tl.fullSec(x)*w+3;k++;pat=Math.min(2.2,pat+(w-BAR)*(w<BAR?1.15:.5))-.055;prev.unshift(x.topic);prev.length=Math.min(prev.length,4);
+  // лайк ставят не на всё: самое любимое почти всегда, просто интересное через раз
+  const like=w>.62&&hash(S.seed,x.id,p.i,9)<(kind===3?.12:w>.74?1:.3);
+  if(live){x.sh++;x.w+=w;// личное (то, что гуглит и обсуждает) он читает запоем, но лайкает редко: на людях это не показывают
+    if(like&&!x.likers.includes(p.i)){x.likers.push(p.i);if(x.likers.length>12)x.likers.shift();}}
+  if(w<BAR){if(bad.length){bad.sort((a,b)=>b[0]-a[0]);why[bad[0][1]]=(why[bad[0][1]]||0)+1;}else why.taste=(why.taste||0)+1;}rows.push({x,w,bad,tags,like});if(pat<=0)break;}
  if(pat>0)why.empty=(why.empty||0)+3;if(live){for(const r of rows)if(!p.seenSet.has(r.x.id))p.seen.push(r.x.id);if(p.seen.length>90)p.seen.splice(0,p.seen.length-90);}delete p.seenSet;return{sec,k,why,rows};}
 // ——— деньги, мощности, прокачка
 const owned=S=>Object.keys(S.src).filter(k=>S.src[k]>0).length;
@@ -166,7 +173,7 @@ const stock=S=>Math.round(420*Math.pow(1.13,S.lv.disk));
 const ceiling=S=>Math.min(GOAL*1.05,Math.max(2000,2000*Math.pow(Math.max(1,S.sec/60),2)));
 const MILES=[[90,80],[180,150],[300,300],[600,700],[1200,2000],[2100,6000],[3600,20000]];
 const clamp=(v,a,b)=>v<a?a:v>b?b:v;
-const API_H={travel,away,today,need,spot,wantLong,slotOf,OLD,M:null};
+const API_H={travel,away,today,need,spot,wantLong,slotOf,OLD,inner,hourT,M:null};
 //Q[
 // ——— испытания: каждое проверяет саму ленту, а не то, какими блоками она собрана
 const NEGS=['history','skip','nope','blocks','ip','geo','device','clock','visit','net','season','breaks'];
@@ -184,7 +191,7 @@ const used=(S,G,ids,k)=>chk(`из новых источников в ленте 
 const band=(label,v,lo,hi)=>chk(`${label}: ${pc(v)}, нужно ${lo===null?'не больше '+pc(hi):hi===null?'не меньше '+pc(lo):'от '+pc(lo)+' до '+pc(hi)}`,(lo===null||v>=lo)&&(hi===null||v<=hi));
 const L=n=>TG[n];
 QUESTS.push({id:'first',kind:'старт',title:'Первый эфир',goal:'Пусть каждый человек получает ленту из всех постов. Это ещё не рекомендации, а просто эфир.',reward:250,hold:3,checks:(S,G)=>[schemeCheck(S)]});
-QUESTS.push(...(typeof require!=='undefined'?require('./tquests.js'):root.makeToolQuests)(API_H,{chk,schemeCheck,secCheck:(S,n)=>secCheck(S,n),reaches,NP,BAR,appeal:(S,p,x)=>appeal(S,p,x),Tl,runFor:(S,G,p)=>runFor(S,G,p)}));
+QUESTS.push(...(typeof require!=='undefined'?require('./tquests.js'):root.makeToolQuests)(API_H,{chk,schemeCheck,secCheck:(S,n)=>secCheck(S,n),reaches,NP,BAR,appeal:(S,p,x)=>appeal(S,p,x),inner,hourT,Tl,runFor:(S,G,p)=>runFor(S,G,p)}));
 QUESTS.push({id:'funnel',kind:'пачка',title:'Удержи их',srcs:['history','blocks','nope','watch'],reward:700,hold:8,goal:'Четыре новых источника. На все мощностей может не хватить. Что отсеивать, что поднимать и без чего обойтись, решаешь ты.',checks:(S,G)=>[secCheck(S,420),schemeCheck(S),chk(`мощности: нужно ${powerLoad(S,G)}, есть ${powerCap(S)}`,powerLoad(S,G)<=powerCap(S))]});
 const QUOTA=p=>p.top&&p.top.n>=10&&p.top.subs>=3&&p.top.subs<=6&&p.top.comm>=2&&p.top.comm<=5&&p.top.new>=3;
 const AWAY=p=>p.top&&(p.top.gone?p.top.here>=5:p.top.here>=2&&p.top.here<=6);
@@ -199,6 +206,8 @@ const groups=(S)=>{const a=S.people.filter(p=>API_H.away(S,p)),b=S.people.filter
 for(const k of PACKS){const[need,reward]=NEED[k.id];QUESTS.push({id:k.id,kind:'пачка',title:k.title,srcs:k.srcs,level:4,goal:k.goal,reward,hold:12,pred:k.ok,need,
  checks:(S,G)=>[used(S,G,k.srcs,k.id==="mouth"?1:Math.min(2,k.srcs.length)),...(k.id==='back'?groups(S):[many(S,p=>p.pk,k.label,need)]),secCheck(S,90),schemeCheck(S)]});}
 
+// старые задания на готовых «источниках» из цепочки убраны: теперь всё, что знает сеть, игрок добывает сам
+QUESTS.splice(QUESTS.findIndex(q=>q.id==='funnel'));
 function grant(S){const q=QUESTS[S.quest];if(q&&q.srcs)for(const i of q.srcs)if(!S.src[i]){S.ord[i]=Object.keys(S.ord).length;S.src[i]=q.level||2;S.fresh=i;}}
 function checkQuest(S,G){const q=QUESTS[S.quest];if(!q)return;const ok=q.checks(S,G).every(c=>c.ok);S.hold=ok?S.hold+1:0;if(S.hold>=q.hold){S.hold=0;S.quest++;S.questAt=S.t;S.money+=q.reward;S.justDone=q.id;for(const p of S.people)p.pk=false;grant(S);if(S.quest>=QUESTS.length)S.won=S.t;}}
 //Q]
@@ -209,11 +218,16 @@ function topOf(S,p,list){const t=list.slice(0,10),tr=travel(S,p),here=tr>=0?tr:p
 function skip(S){if(!QUESTS[S.quest+1])return false;S.hold=0;S.quest++;S.questAt=S.t;for(const p of S.people)p.pk=false;grant(S);return true;}
 function launch(S,G){const f=G.nodes.find(n=>n.type==='feed');if(!f||!G.wires.some(w=>w[2]===f.id))return false;const ctx=ctxOf(S),all=S.people.map(p=>[p,feedFor(S,G,p,ctx)]);if(!all.some(a=>a[1].own))return false;
  S.launched=1;for(const[p,f]of all)p.sec=visit(S,p,f.list,false).sec;S.visit=S.people.reduce((a,p)=>a+p.sec,0)/NP;S.sec=daySec(S.visit);S.best=S.sec;S.income=2;return true;}
+// следы человека вне ленты за один заход: сайты, переписки, разговоры. Только то, что видят блоки «Когда»
+function tracesOf(S,p){const h=inner(S,p),E=[];const mix=(e,own,share,n,noise)=>{for(let k=0;k<n;k++){const r=hash(S.seed,S.t,p.i,k,e.length,e.charCodeAt(0));let t=r<share?own:(hash(S.seed,S.t,p.i,k,e.charCodeAt(1),5)*12)|0;if(noise!==undefined&&r>=share&&r<share+noise)t=NOISE;E.push({e,topic:t,k});}};
+ mix('site',h.site,.6,2);mix('msg',h.msg,.85,6);mix('say',h.voice,.3,3,.55);return E;}
+// в комнате почти у всех бубнит телевизор: его слышно в микрофон чаще, чем самого человека
+const NOISE=11;
 function step(S,G){S.t++;S.spawn+=2.4;while(S.spawn>=1){S.spawn--;addPost(S);}const cap=stock(S);if(S.posts.length>cap)S.posts.splice(0,S.posts.length-cap);
  // пока схема никому ничего не показывает, соцсети нет: никто не заходит, времени и дохода ноль
  if(!S.launched){if(!launch(S,G)){checkQuest(S,G);return;}}
  const cnt={n:0},gone={n:0,k:0},stay={n:0,k:0};const ctx=ctxOf(S),load=powerLoad(S,G),pc=powerCap(S),lag=load<=pc?1:Math.pow(pc/load,1.5);let jam=null;
- for(let j=0;j<6;j++){const p=S.people[S.cursor++%NP],f=feedFor(S,G,p,ctx);const v=visit(S,p,f.list,true);{const r=new Set(f.rec);p.lastv={sec:v.sec,rec:v.rows.filter(x=>r.has(x.x.id)).map(x=>[x.x.id,x.w,x.x.topic])};}for(const r of v.rows){cnt.n++;for(const t of r.tags)cnt[t]=(cnt[t]||0)+1;for(const b of r.bad)cnt['!'+b[1]]=(cnt['!'+b[1]]||0)+1;}{const tr=travel(S,p),g=tr>=0?gone:stay,c=tr>=0?tr:p.city;for(const r of v.rows){g.n++;if(r.x.city===c)g.k++;if(!p.subs.includes(r.x.author)&&!(r.x.comm>=0&&p.comms.includes(r.x.comm)))cnt.new=(cnt.new||0)+1;}}p.sec=v.sec*lag;p.top=topOf(S,p,f.list);{const q=QUESTS[S.quest];p.pk=!!(q&&q.pred&&f.own>=10&&q.pred(S,p,f.list.slice(0,10),f.list));}p.why=v.why;p.k=v.k;p.own=f.own;if(f.list.length)Tl.record(S,G,p,v);{const h=p.hlog||(p.hlog={});for(const r of v.rows){delete h[r.x.id];h[r.x.id]=[(30+r.x.dur*.3)*r.w+3,30+r.x.dur*.3,r.x.topic];}const k=Object.keys(h);for(let z=0;z<k.length-140;z++)delete h[k[z]];}{const q=QUESTS[S.quest];if(q&&q.report){const r=q.report(S,G,p,{...f,R:runFor(S,G,p,ctxOf(S))});p.pk=r.ok;p.rs=r.ok?1:r.wait?2:0;}}
+ for(let j=0;j<6;j++){const p=S.people[S.cursor++%NP],f=feedFor(S,G,p,ctx),traces={slot:slotOf(S),list:tracesOf(S,p),post:(t,k)=>{const l=ctx.byTopic||(ctx.byTopic=ctx.all.reduce((m,x)=>((m[x.topic]||(m[x.topic]=[])).push(x),m),{}));const a=l[t]||[];return a[(hash(S.seed,S.t,p.i,k,31)*a.length)|0];}};const v=visit(S,p,f.list,true);{const r=new Set(f.rec);p.lastv={sec:v.sec,rec:v.rows.filter(x=>r.has(x.x.id)).map(x=>[x.x.id,x.w,x.x.topic])};}for(const r of v.rows){cnt.n++;for(const t of r.tags)cnt[t]=(cnt[t]||0)+1;for(const b of r.bad)cnt['!'+b[1]]=(cnt['!'+b[1]]||0)+1;}{const tr=travel(S,p),g=tr>=0?gone:stay,c=tr>=0?tr:p.city;for(const r of v.rows){g.n++;if(r.x.city===c)g.k++;if(!p.subs.includes(r.x.author)&&!(r.x.comm>=0&&p.comms.includes(r.x.comm)))cnt.new=(cnt.new||0)+1;}}p.sec=v.sec*lag;p.top=topOf(S,p,f.list);{const q=QUESTS[S.quest];p.pk=!!(q&&q.pred&&f.own>=10&&q.pred(S,p,f.list.slice(0,10),f.list));}p.why=v.why;p.k=v.k;p.own=f.own;if(f.list.length)Tl.record(S,G,p,v,traces);{const h=p.hlog||(p.hlog={});for(const r of v.rows){delete h[r.x.id];h[r.x.id]=[Tl.fullSec(r.x)*r.w+3,Tl.fullSec(r.x),r.x.topic];}const k=Object.keys(h);for(let z=0;z<k.length-140;z++)delete h[k[z]];}{const q=QUESTS[S.quest];if(q&&q.report){const r=q.report(S,G,p,{...f,R:runFor(S,G,p,ctxOf(S))});p.pk=r.ok;p.rs=r.ok?1:r.wait?2:0;}}
   for(const n of G.nodes){const l=f.R[n.id].load;if(l&&l.inn>l.cap&&(!jam||l.cap/l.inn<jam.cap/jam.inn))jam={id:n.id,...l};}}
  const visitLen=S.people.reduce((a,p)=>a+p.sec,0)/NP;S.visit+=(visitLen-S.visit)*.08;const mean=daySec(visitLen);{const lim=Math.max(.6,S.sec*.008);S.sec+=clamp((mean-S.sec)*.08,-lim,lim);}S.best=Math.max(S.best,S.sec);
  const why={};for(const p of S.people)for(const k in p.why||{})why[k]=(why[k]||0)+p.why[k];const tot=Object.values(why).reduce((a,b)=>a+b,0)||1;for(const k of new Set([...Object.keys(why),...Object.keys(S.why)]))S.why[k]=(S.why[k]||0)+(100*(why[k]||0)/tot-(S.why[k]||0))*.12;
@@ -225,5 +239,5 @@ function step(S,G){S.t++;S.spawn+=2.4;while(S.spawn>=1){S.spawn--;addPost(S);}co
 function init(seed){const S={seed,quest:0,hold:0,ord:{},gone:0,stay:0,share:Object.fromEntries(TAGS.map(k=>[k,0])),rs:(seed*2654435761)>>>0,t:0,next:1,made:0,bag:{},posts:[],spawn:0,cursor:0,users:2000,visit:0,money:90,sec:0,best:0,income:0,src:{},lv:{servers:0,sales:0,ads:0,disk:0},why:{},mile:0,won:0,jam:null,load:0,lag:1};mkPeople(S);for(let i=0;i<260;i++){addPost(S);}grant(S);return S;}
 const start=()=>({nodes:[],wires:[],seq:1});
 const H={travel,away,today,need,spot,wantLong,slotOf,OLD};
-const API={Tl,skip,LOCAL,H,topOf,times,daySec,OLD,QUESTS,insOf,weight,TAGS,TOPICS,CITIES,DISTRICTS,SLOTS,DAY,GOAL,NP,GROUPS,SOURCES,SRC,TYPE,FIELD,B,CAPPED,LVMAX,BAR,MILES,cover,signal,appeal,capOf,fits,connect,reaches,runFor,feedFor,visit,ctxOf,owned,buyPrice,lvPrice,buySource,nodePrice,upgrade,PRICE,MAX,buy,powerCap,powerLoad,stock,ceiling,slotOf,dayOf,weekend,travel,away,init,start,step};
+const API={inner,hourT,tracesOf,Tl,skip,LOCAL,H,topOf,times,daySec,OLD,QUESTS,insOf,weight,TAGS,TOPICS,CITIES,DISTRICTS,SLOTS,DAY,GOAL,NP,GROUPS,SOURCES,SRC,TYPE,FIELD,B,CAPPED,LVMAX,BAR,MILES,cover,signal,appeal,capOf,fits,connect,reaches,runFor,feedFor,visit,ctxOf,owned,buyPrice,lvPrice,buySource,nodePrice,upgrade,PRICE,MAX,buy,powerCap,powerLoad,stock,ceiling,slotOf,dayOf,weekend,travel,away,init,start,step};
 if(typeof module!=='undefined')module.exports=API;else root.Sim=API;})(typeof window!=='undefined'?window:globalThis);

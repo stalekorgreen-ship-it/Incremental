@@ -26,7 +26,7 @@ const toolQuest=()=>{const q=M.QUESTS[S.quest];return q&&q.report?q:null;};
 function reportFor(p){const q=toolQuest();if(!q)return null;const ctx=M.ctxOf(S),R=M.runFor(S,G,p,ctx),f=M.feedFor(S,G,p,ctx);return Object.assign(q.report(S,G,p,{...f,R}),{R,f});}
 const markOf=r=>[r.ok?'good':r.wait?'wait':'badv',r.label||(r.ok?'✓ Верно':r.wait?'… Пока не проверить':'✗ Неверно')];
 // блок, на котором виден итог задания
-const resultNode=n=>{const q=toolQuest();if(!q)return false;return q.id==='t_online'||q.id==='t_hold'?n.type==='show'&&!!T.source(G,n.id,'v'):n.type==='feed';};
+const resultNode=n=>{const q=toolQuest();if(!q)return false;return q.id==='t_online'||q.rec?n.type==='show'&&!!T.source(G,n.id,'v'):n.type==='feed';};
 function verdictHTML(r){const[c,t]=markOf(r);let h=`<div class="verdict ${c}"><b>${t}</b>${esc(r.why)}`;
  if(r.kind==='posts'&&r.mine.length)h+=r.mine.map(m=>`<div class="pl">${r.wait?'•':m.ok?'✓':'✗'} ${esc(shortPost(m.id)||'пост №'+m.id)}</div>`).join('');
  if(r.kind==='feed'&&r.mine.length)h+=`<div class="dots">${r.mine.map(m=>`<i class="${m.ok?'y':'n'}"></i>`).join('')}</div>`;

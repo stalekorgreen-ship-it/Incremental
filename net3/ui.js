@@ -1,6 +1,6 @@
 (function(){
 const M=window.Sim,Fun=window.Fun,$=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
-const KEY='lentaos2000-tools-3',NS='http://www.w3.org/2000/svg';
+const KEY='lentaos2000-tools-4',NS='http://www.w3.org/2000/svg';
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const num=n=>Math.round(n).toLocaleString('ru-RU');
 const dur=s=>s<60?Math.round(s)+' с':s<3600?Math.floor(s/60)+' мин '+Math.floor(s%60)+' с':Math.floor(s/3600)+' ч '+Math.floor(s%3600/60)+' мин';
@@ -96,6 +96,9 @@ $('#world').addEventListener('change',e=>{if(e.target.dataset.cmd||e.target.data
 const opt=(list,cur,empty)=>(empty&&!cur?`<option value="">${empty}</option>`:'')+list.map(([v,t])=>`<option value="${v}"${String(cur)===String(v)?' selected':''}>${esc(t)}</option>`).join('');
 const sel=(k,label,list,cur,empty)=>`<label>${label}<select data-set="${k}">${opt(list,cur,empty)}</select></label>`;
 const evs=Object.entries(T.EV);
+// новые действия, столбцы и числа появляются только с заданием, где они впервые нужны
+const FROM={site:'t_site',msg:'t_msg',say:'t_voice',topic:'t_tod',tod:'t_tod',city:'t_city',one:'t_tod'};
+const opened=k=>!FROM[k]||S.quest>=M.QUESTS.findIndex(q=>q.id===FROM[k]);
 const tableNum=()=>1+Math.max(0,...G.nodes.filter(n=>n.type==='table').map(n=>n.p.num||0));
 const same=n=>G.nodes.filter(m=>m.type===n.type);
 const titleOf=n=>n.type==='table'?'Таблица '+n.p.num:(n.type==='sum'||T.STAGES.includes(n.type))&&same(n).length>1?M.B[n.type].title+' '+(same(n).indexOf(n)+1):M.B[n.type].title;
@@ -136,11 +139,11 @@ const openMore=new Set();
 // среднее — награда за первое задание с приборами: сначала его надо посчитать самому
 const AVGQ=M.QUESTS.findIndex(q=>q.id==='t_online'),avgOpen=()=>S.quest>AVGQ;
 const pick=(attr,list,cur,empty)=>`<select ${attr}>${opt(list,cur,empty)}</select>`;
-function whenSet(n){const p=n.p,tables=G.nodes.filter(m=>m.type==='table');let h=sel('ev','Действие пользователя',evs,p.ev,'— выбери —');if(!p.ev)return h;
+function whenSet(n){const p=n.p,tables=G.nodes.filter(m=>m.type==='table');let h=sel('ev','Действие пользователя',evs.filter(([k])=>opened(k)||k===p.ev),p.ev,'— выбери —');if(!p.ev)return h;
  if(n.fold)h+=`<div class="say">${T.EV[p.ev]}: ${(p.cmds||[]).map(c=>c.c==='write'?'пишет в таблицу '+((node(c.t)||{p:{}}).p.num||'?')+' ('+(c.cols||[]).map(k=>T.COL[k]).join(', ')+')':T.CMD[c.c]+' '+(c.n||1)).join('; ')||'ничего не делает'}</div>`;
  h+='<ol class="cmds">'+(p.cmds||[]).map((c,i)=>{const x=`<button class="x" data-cdel="${i+1}" title="убрать команду">×</button>`;
   if(c.c!=='write')return`<li><div class="cl"><span>${T.CMD[c.c]}</span>${pick(`data-cmd="n" data-i="${i}" class="short"`,[[1,'1'],[2,'2'],[3,'3']],c.n||1)}${x}</div></li>`;
-  const can=T.colsFor(p.ev);return`<li><div class="cl"><span>записать строку в</span>${pick(`data-cmd="t" data-i="${i}"`,[...tables.map(t=>[t.id,'таблицу '+t.p.num]),['new','+ новую таблицу']],c.t,'— выбери —')}${x}</div><div class="cl dim">${(c.cols||[]).length?'в строке будет:':'что записать в строку? нажми:'}</div><div class="cols">${(c.cols||[]).map(k=>`<button data-coldel="${i}:${k}" class="${can.includes(k)?'':'bad'}" title="убрать столбец">${T.COL[k]} ×</button>`).join('')}</div><div class="cols add">${can.filter(k=>!(c.cols||[]).includes(k)).map(k=>`<button data-addcol="${i}:${k}">+ ${k==='word'?'слова поста':T.COL[k]}</button>`).join('')}</div></li>`;}).join('')+'</ol>';
+  const can=T.colsFor(p.ev).filter(k=>opened(k)||(c.cols||[]).includes(k));return`<li><div class="cl"><span>записать строку в</span>${pick(`data-cmd="t" data-i="${i}"`,[...tables.map(t=>[t.id,'таблицу '+t.p.num]),['new','+ новую таблицу']],c.t,'— выбери —')}${x}</div><div class="cl dim">${(c.cols||[]).length?'в строке будет:':'что записать в строку? нажми:'}</div><div class="cols">${(c.cols||[]).map(k=>`<button data-coldel="${i}:${k}" class="${can.includes(k)?'':'bad'}" title="убрать столбец">${T.COL[k]} ×</button>`).join('')}</div><div class="cols add">${can.filter(k=>!(c.cols||[]).includes(k)).map(k=>`<button data-addcol="${i}:${k}">+ ${k==='word'?'слова поста':T.COL[k]}</button>`).join('')}</div></li>`;}).join('')+'</ol>';
  return h+(!(p.cmds||[]).length?'<div class="lb">Что сделать?</div>':'<div class="lb">И ещё:</div>')+'<div class="addbtns">'+Object.keys(T.CMD).map(k=>`<button data-addc="${k}">${CMDBTN[k]}</button>`).join('')+'</div>';}
 const CMDBTN={start:'▶ запустить секундомер',stop:'■ остановить секундомер',write:'✎ записать в таблицу'};
 function addCmd(n,v){remember();n.p.cmds=n.p.cmds||[];n.p.cmds.push(v==='write'?{c:'write',t:(G.nodes.find(m=>m.type==='table')||{}).id||'new',cols:[]}:{c:v,n:1});
@@ -154,10 +157,10 @@ function stageIn(n){let src=T.source(G,n.id,'tab');return src?T.outCols(G,src):n
 const numCols=l=>l.filter(k=>k!=='calc'&&!T.KEYS.includes(k)&&k!=='name');
 const virt=n=>{const F=T.flat(G);return[F,F.nodes.find(m=>m.id===n.id)];};
 const STAGE={
-pick(n,inp){const lists=listsFor(n,inp),cur=whereValue(n),who=[['','все записи'],...(inp.includes('id')?[['me:id','только этого человека']]:[]),...lists.map(l=>[l.v,l.text])];
+pick(n,inp){const lists=listsFor(n,inp),cur=whereValue(n),who=[['','все записи'],...(inp.includes('id')?[['me:id','только этого человека']]:[]),...(inp.includes('id')&&inp.includes('tod')?[['me:now','этого человека, в это же время суток']]:[]),...lists.map(l=>[l.v,l.text])];
  if(cur&&!who.some(o=>o[0]===cur))who.push([cur,T.WHERE[n.p.where]+' (список не подключён)']);
  return sel('where','Какие записи оставить?',who,cur)+(cur==='me:id'?`<div class="tip">Сейчас это ${NAMES[S.people[who_()].i%24]}. Для каждого человека берутся его записи.</div>`:!cur&&!lists.length&&(inp.includes('id')||inp.includes('post'))?'<div class="tip">Нужны только особые люди или посты? Собери вторую цепочку и закончи её блоком «Выдать» → список. Он появится здесь.</div>':'');},
-group(n,inp){const p=n.p,keys=T.KEYS.filter(k=>inp.includes(k)).map(k=>[k,k==='id'?'ID человека':lab(k)]),nums=inp.filter(k=>k!=='id'&&k!=='name'&&k!=='word'&&k!=='post'),fns=Object.entries(T.FN).filter(([f])=>f==='count'||nums.length).filter(([f])=>f!=='avg'||avgOpen());
+group(n,inp){const p=n.p,keys=T.KEYS.filter(k=>inp.includes(k)).map(k=>[k,k==='id'?'ID человека':lab(k)]),nums=numCols(inp),fns=Object.entries(T.FN).filter(([f])=>f==='count'||nums.length).filter(([f])=>f!=='avg'||avgOpen());
  let h=sel('by','Одна строка — это',[['','каждая запись отдельно'],...keys.map(([k])=>[k,EACH[k]||('одинаковые: '+lab(k))])],p.by);
  h+=`<div class="lb">Что посчитать${p.by?' '+(ABOUT[p.by]||''):''}?</div><ol class="cmds">`+(p.aggs||[]).map((a,i)=>`<li><div class="cl">${pick(`data-ag="f" data-i="${i}"`,fns,a.f)}${a.f==='count'?'<span></span>':pick(`data-ag="col" data-i="${i}"`,nums.map(k=>[k,lab(k)]),a.col,'— чего —')}<button class="x" data-agdel="${i+1}">×</button></div></li>`).join('')+'</ol>'+pick('data-ag="add" class="addcmd"',fns,'','+ посчитать');
  if(p.by&&keys.length>1)h+=`<details class="more"${p.by2||openMore.has(n.id)?' open':''}><summary>ещё</summary>${sel('by2','Склеивать ещё и по',[['','—'],...keys.filter(k=>k[0]!==p.by)],p.by2)}</details>`;
@@ -165,23 +168,23 @@ group(n,inp){const p=n.p,keys=T.KEYS.filter(k=>inp.includes(k)).map(k=>[k,k==='i
 div(n,inp){const[F,v]=virt(n),all=[...numCols(inp),...T.addCols(F,v)];if(!all.length)return'<p class="dim">Делить пока нечего: нужны числа. Их считает блок «Подсчёт».</p>';
  const o=[['','— выбери —'],...all.map(k=>[k,lab(k)])];return`<div class="lb">Новый столбец «своё»:</div><div class="ratio">${pick('data-set="a"',o,n.p.a)}<span>разделить на</span>${pick('data-set="b"',o,n.p.b)}</div><div class="tip">Надо сравнить с другой таблицей? Подключи её ко второму входу: её числа появятся в списке.</div>`;},
 top(n,inp){const p=n.p,sortable=inp.filter(k=>k!=='name'&&!T.KEYS.includes(k)),[F,v]=virt(n);
- let h=sel('sort','Наверх те, у кого больше',[['','не важно'],...sortable.map(k=>[k,k==='calc'?'своё (из «Деления»)':lab(k)])],p.sort)+sel('top','Сколько строк оставить',[[999,'все'],[5,'5'],[6,'6'],[20,'20'],[40,'40']],p.top);
- if(v&&(v.p.aggs||[]).some(a=>a.f==='count'))h+=sel('min','Убрать редкое: «сколько раз» не меньше',[[0,'не убирать'],[2,'2'],[3,'3'],[5,'5']],p.min);
+ let h=sel('sort','Наверх те, у кого больше',[['','не важно'],...sortable.map(k=>[k,k==='calc'?'своё (из «Деления»)':lab(k)])],p.sort)+sel('top','Сколько строк оставить',[[999,'все'],...(opened('one')||+p.top===1?[[1,'1'],[3,'3']]:[]),[5,'5'],[6,'6'],[20,'20'],[40,'40']],p.top);
+ if(v&&(v.p.aggs||[]).some(a=>a.f==='count'))h+=sel('min','Убрать редкое: «сколько раз» не меньше',[[0,'не убирать'],[2,'2'],[3,'3'],[5,'5'],[8,'8']],p.min);
  return h;},
-give(n,inp){const outs=[...inp.filter(k=>k!=='name').map(k=>[k,k==='post'?'список постов':k==='id'?'список людей':k==='word'?'список слов':'число: '+(k==='calc'?'своё (из «Деления»)':lab(k))]),...(inp.includes('word')?[['words','посты, где есть эти слова']]:[])];
+give(n,inp){const outs=[...inp.filter(k=>k!=='name').map(k=>[k,k==='post'?'список постов':k==='id'?'список людей':k==='word'?'список слов':k==='topic'?'темы':k==='city'?'город':'число: '+(k==='calc'?'своё (из «Деления»)':lab(k))]),...(inp.includes('word')?[['words','посты, где есть эти слова']]:[])];
  return sel('out','Что отдать?',outs,n.p.out,'— выбери —');}};
 function stageSet(n){const inp=stageIn(n);if(!inp)return'';if(!inp.length)return'<p class="dim">Столбцов пока нет: в таблицу никто не пишет.</p>';return(n.fold?`<div class="say">${stageSay(n)}</div>`:'')+STAGE[n.type](n,inp);}
-const EACH={id:'один человек (все его записи вместе)',post:'один пост (все записи о нём вместе)',word:'одно слово (все повторы вместе)'},ABOUT={id:'про каждого человека',post:'про каждый пост',word:'про каждое слово'};
+const EACH={id:'один человек (все его записи вместе)',post:'один пост (все записи о нём вместе)',word:'одно слово (все повторы вместе)',topic:'одна тема (все повторы вместе)',tod:'одно время суток',city:'один город'},ABOUT={id:'про каждого человека',post:'про каждый пост',word:'про каждое слово',topic:'про каждую тему',tod:'про каждое время суток',city:'про каждый город'};
 const who_=()=>who;
 // готовые списки от других блоков: выбираются по имени, провод ставится сам
-function listKind(m){if(m.type==='give')return{id:'man',post:'post',words:'post',word:'word'}[m.p.out];if(m.type==='theme')return'post';const v=last&&last[m.id]&&last[m.id].out.v;return v&&v.type;}
+function listKind(m){if(m.type==='give')return{id:'man',post:'post',words:'post',word:'word',topic:'topic',city:'city'}[m.p.out];if(m.type==='theme')return'post';const v=last&&last[m.id]&&last[m.id].out.v;return v&&v.type;}
 function listsFor(n,inp){const r=[];for(const m of G.nodes){if(m===n||!M.B[m.type].outs.some(o=>o[0]==='v')||M.reaches(G,n.id,m.id))continue;const k=listKind(m),col={man:'id',post:'post',word:'word'}[k];if(!col||!inp.includes(col))continue;
   const name='«'+titleOf(m)+'»'+(m.type==='signal'&&m.p.src?' ('+M.SRC[m.p.src].name+')':'');r.push({v:'in:'+col+'@'+m.id,text:{id:'только людей из ',post:'только посты из ',word:'только слова из '}[col]+name});}return r;}
 function whereValue(n){const w=String(n.p.where||'');if(!w.startsWith('in:'))return w;const wire=G.wires.find(x=>x[2]===n.id&&x[3]==='of');return wire?w+'@'+wire[0]:w;}
 function setWhere(n,v){const[w,from]=v.split('@');n.p.where=w;G.wires=G.wires.filter(x=>!(x[2]===n.id&&x[3]==='of'));if(from)M.connect(G,from,'v',n.id,'of');}
 // что делает блок, обычными словами: видно, когда блок свёрнут
 function stageSay(n){const p=n.p;
- if(n.type==='pick'){const wire=G.wires.find(x=>x[2]===n.id&&x[3]==='of'),from=wire&&node(wire[0])?'«'+titleOf(node(wire[0]))+'»':'(не подключено)';return'Оставляю '+({'':'все записи','me:id':'записи про этого человека','in:post':'записи о постах из '+from,'in:id':'записи о людях из '+from,'in:word':'записи со словами из '+from}[p.where||'']);}
+ if(n.type==='pick'){const wire=G.wires.find(x=>x[2]===n.id&&x[3]==='of'),from=wire&&node(wire[0])?'«'+titleOf(node(wire[0]))+'»':'(не подключено)';return'Оставляю '+({'':'все записи','me:id':'записи про этого человека','me:now':'записи про этого человека, сделанные в это же время суток','in:post':'записи о постах из '+from,'in:id':'записи о людях из '+from,'in:word':'записи со словами из '+from}[p.where||'']);}
  if(n.type==='group')return(p.by?'По строке на '+({id:'каждого человека',post:'каждый пост',word:'каждое слово'}[p.by]||'«'+lab(p.by)+'»'):'Каждая запись отдельно')+((p.aggs||[]).length?'. Считаю: '+p.aggs.map(a=>a.f==='count'?'сколько раз':T.FN[a.f]+' ('+(a.col?lab(a.col):'?')+')').join(', '):'');
  if(n.type==='div')return p.a&&p.b?lab(p.a)+' ÷ '+lab(p.b):'Пока ничего не делю';
  if(n.type==='top')return(p.sort?'Большее наверх':'Порядок не меняю')+(+p.top&&+p.top!==999?', оставляю '+p.top:'')+(+p.min?', реже '+p.min+' раз убираю':'');
@@ -199,11 +202,12 @@ function toolChange(el){const n=node(el.closest('.node').dataset.id),i=+el.datas
  note('set');changed();}
 function toolClick(n,d){remember();if(d.cdel)n.p.cmds.splice(d.cdel-1,1);else if(d.agdel)n.p.aggs.splice(d.agdel-1,1);else{const[i,k]=d.coldel.split(':');n.p.cmds[i].cols=n.p.cmds[i].cols.filter(c=>c!==k);}note('set');changed();}
 const shortPost=id=>{const x=S.posts.find(x=>x.id===id);if(!x)return null;const t=x.text.replace(/\s+/g,' ');return t.length>30?t.slice(0,29)+'…':t;};
-const cell=(k,v)=>{if(v===undefined||v===null)return'—';const c=k.replace(/^(2\.)?((sum|max|last|avg|count):)?/,'');if(k==='id')return'#'+S.people[v].no;if(k==='post'){const t=shortPost(v);return t?(t.length>18?t.slice(0,17)+'…':t):'пост №'+v;}if(k==='word')return T.form(S,v);if(k==='calc')return dec(Math.round(v*100)/10);if(typeof v==='number')return String(Math.round(v));return String(v);};
+const cell=(k,v)=>{if(v===undefined||v===null)return'—';const c=k.replace(/^(2\.)?((sum|max|last|avg|count):)?/,'');if(k==='id')return'#'+S.people[v].no;if(k==='post'){const t=shortPost(v);return t?(t.length>18?t.slice(0,17)+'…':t):'пост №'+v;}if(k==='word')return T.form(S,v);if(k==='topic')return M.TOPICS[v];if(k==='tod')return M.SLOTS[v];if(k==='city')return M.CITIES[v];if(k==='calc')return dec(Math.round(v*100)/10);if(typeof v==='number')return String(Math.round(v));return String(v);};
 const calcCell=v=>v===undefined?'—':String(v>=10?Math.round(v):Math.round(v*100)/100).replace('.',',');
 const headShort=k=>k==='len'?'длина, с':k==='calc'?'своё':k.startsWith('2.')?'вторая':T.label(k).replace('секундомер ','сек. ').replace('сумма: ','Σ ').replace('самое большое: ','макс. ').replace('последнее: ','посл. ').replace('среднее: ','средн. ').replace('сколько раз','раз');
 const grid=(cols,rows)=>`<table class="grid"><tr>${cols.map(k=>`<th>${esc(headShort(k))}</th>`).join('')}</tr>${rows.map(r=>`<tr>${cols.map(k=>`<td>${k==='id'&&r[k]!==undefined?personFace(r[k],'xs'):''}${esc(k==='calc'?calcCell(r[k]):cell(k,r[k]))}</td>`).join('')}</tr>`).join('')}</table>`;
 function sigHTML(v){if(!v)return'';if(v.type==='num')return v.values.length?`<span class="big">${String(v.values[0]).replace('.',',')}</span>`:'записей пока нет';if(v.type==='note')return esc(v.text);
+ if(v.type==='topic'||v.type==='city')return v.values.length?(v.type==='topic'?'темы: ':'город: ')+v.values.slice(0,5).map(i=>(v.type==='topic'?M.TOPICS:M.CITIES)[i]).join(', '):'пока пусто';
  if(v.type==='man')return v.values.length?'люди: '+v.values.slice(0,4).map(i=>esc(person(S.people[i]))).join(', ')+(v.values.length>4?' и ещё '+(v.values.length-4):''):'никого не нашлось';
  if(v.type==='word')return v.values.length?'<div class="wd">'+v.values.slice(0,10).map(k=>`<span>${esc(T.form(S,k))}</span>`).join('')+'</div>слов: '+v.values.length:'слов нет';
  const first=v.values.map(shortPost).filter(Boolean).slice(0,3);return(v.words?`<div class="wd">${v.words.slice(0,10).map(k=>`<span>${esc(T.form(S,k))}</span>`).join('')}</div>`:'')+`постов: ${v.values.length}`+first.map(t=>`<div class="pl">${esc(t)}</div>`).join('');}
@@ -235,7 +239,8 @@ $('#dock').addEventListener('click',e=>{const b=e.target.closest('button');if(!b
 const unlockAt={};M.QUESTS.forEach((q,i)=>{for(const t of q.unlock||[])unlockAt[t]=i;});
 // блоки ленты тоже появляются только с тем заданием, где они впервые нужны
 const questAt=id=>M.QUESTS.findIndex(q=>q.id===id);
-for(const[id,l]of[['t_twins',['match','lists']],['funnel',['signal','rank','src']]])for(const t of l)unlockAt[t]=questAt(id);
+for(const[id,l]of[['t_twins',['match','lists']]])for(const t of l)unlockAt[t]=questAt(id);
+for(const t of['signal','rank','src'])unlockAt[t]=99;
 function dockState(){$('#b-src').hidden=S.quest<unlockAt.src;for(const b of $$('#dock button[data-add]')){const t=b.dataset.add;if(unlockAt[t]!==undefined){const hide=S.quest<unlockAt[t];if(b.hidden&&!hide&&dockState.q!==undefined)b.classList.add('new');b.hidden=hide;}}dockState.q=S.quest;for(const g of $$('#dock .grp'))g.hidden=![...g.querySelectorAll('button')].some(b=>!b.hidden);}
 const SERVICE={servers:['Серверы','мощности под источники'],disk:['Диски','больше постов в запасе'],sales:['Отдел продаж','+13% к доходу'],ads:['Реклама сети','люди приходят быстрее']};
 let drawerKey='';const PACKED=new Set(M.QUESTS.flatMap(q=>q.srcs||[]));
