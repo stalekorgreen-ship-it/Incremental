@@ -25,14 +25,14 @@ function make(M){const Tl=M.Tl;
  const NAMES_={pick:'Отбор',group:'Подсчёт',div:'Деление',top:'Верхушка',give:'Выдать'};
  const rootOf=(G,n)=>{let c=n;for(let i=0;c&&Tl.STAGES.includes(c.type)&&i<12;i++)c=from(G,c,'tab');return c;};
  // лучшая цепочка от таблицы t: чем дальше и чем вернее настроена, тем выше
- function pickChain(G,t,score){const F=Tl.flat(G),l=F.nodes.filter(n=>n.type==='sum'&&n.stage&&rootOf(G,G.nodes.find(m=>m.id===n.id))===t);return l.map(n=>[score(n)*10+(n.stage==='give'),n]).sort((a,b)=>b[0]-a[0]).map(x=>x[1])[0]||null;}
+ function pickChain(G,t,score){const F=Tl.flat(G),l=F.nodes.filter(n=>n.type==='sum'&&n.stage&&rootOf(G,G.nodes.find(m=>m.id===n.id))===t);return l.map(n=>[score(n)*100+Tl.RANK[n.stage],n]).sort((a,b)=>b[0]-a[0]).map(x=>x[1])[0]||null;}
  // шаг про один блок цепочки: подсказывает, какой блок поставить и куда
  function chainStep(G,t,k,type,text,ok,why){const real=k&&G.nodes.find(n=>n.id===k.id);let at=real;while(at&&at.type!==type&&Tl.STAGES.includes(at.type))at=from(G,at,'tab');if(at&&at.type!==type)at=null;
   const loose=G.nodes.find(n=>n.type===type&&!from(G,n,'tab'));
-  const hint=at?why:loose?'Подключи этот блок: протяни оранжевый провод в его вход «записи».':real?`На блоках этой цепочки нажми «+ ${NAMES_[type]}»: блок сам встанет на своё место.`:`Нажми «+ ${NAMES_[type]}» под таблицей или возьми блок внизу и проведи в него оранжевый провод.`;
-  return step(text,ok,hint,at||loose||real||t,at||loose||real?null:type);}
+  const hint=at?'В обведённом блоке. '+why:loose?'Подключи этот блок: протяни оранжевый провод в его вход «записи».':real?`На обведённом блоке нажми «+ ${NAMES_[type]}»: блок сам встанет на своё место.`:`Нажми «+ ${NAMES_[type]}» под таблицей или возьми блок внизу и проведи в него оранжевый провод.`;
+  return Object.assign(step(text,ok,hint,at||loose||real||t,at||loose||real?null:type),{next:!at&&!loose&&real?type:null});}
  const toShow=(G,k)=>k&&all(G,'show').find(n=>{const m=from(G,n,'v');return!!m&&m.id===k.id;});
- const showStep=(G,k,what)=>step(`Покажи ${what} «В профиле человека»`,toShow(G,k),'На блоке «Выдать» нажми «+ показать в профиле».',toShow(G,k)||all(G,'show')[0]||(k&&G.nodes.find(n=>n.id===k.id)),all(G,'show').length?null:'show');
+ const showStep=(G,k,what)=>{const give=k&&G.nodes.find(n=>n.id===k.id);return Object.assign(step(`Покажи ${what} «В профиле человека»`,toShow(G,k),'На обведённом блоке «Выдать» нажми «+ показать в профиле».',toShow(G,k)||give,give?null:'show'),{next:!toShow(G,k)&&give?'@show':null});};
  const feed=G=>G.nodes.find(n=>n.type==='feed'),goes=(G,n)=>!!(feed(G)&&n&&M.reaches(G,n.id,feed(G).id));
  const feedStep=(G,k,text)=>step(text,goes(G,k),'«Все посты» → «Совпадение»: вход «с чем сравнить» от этого блока «Выдать». Выход «подходят» смешай с остальной лентой блоком «Списки».',k,'match');
  const S_={

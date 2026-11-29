@@ -194,7 +194,7 @@ function toolChange(el){const n=node(el.closest('.node').dataset.id),i=+el.datas
  if(el.dataset.cmd){const k=el.dataset.cmd;n.p.cmds=n.p.cmds||[];
   if(k==='n')n.p.cmds[i].n=+v;else if(k==='col')n.p.cmds[i].cols.push(v);
   else{const old=n.p.cmds[i].t;n.p.cmds[i].t=v==='new'?newTable(n):v;dropEmptyTable(old);}}
- else{n.p.aggs=n.p.aggs||[];if(el.dataset.ag==='add'){const col=T.outCols(G,T.source(G,n.id,'tab')).filter(k=>!['id','name','word','post'].includes(k))[0]||'';n.p.aggs.push({f:v,col});}else n.p.aggs[i][el.dataset.ag]=v;}
+ else{n.p.aggs=n.p.aggs||[];if(el.dataset.ag==='add'){const nums=T.outCols(G,T.source(G,n.id,'tab')).filter(k=>!['id','name','word','post'].includes(k)),col=nums.find(k=>!n.p.aggs.some(a=>a.f===v&&a.col===k))||nums[0]||'';n.p.aggs.push({f:v,col});}else n.p.aggs[i][el.dataset.ag]=v;}
  note('set');changed();}
 function toolClick(n,d){remember();if(d.cdel)n.p.cmds.splice(d.cdel-1,1);else if(d.agdel)n.p.aggs.splice(d.agdel-1,1);else{const[i,k]=d.coldel.split(':');n.p.cmds[i].cols=n.p.cmds[i].cols.filter(c=>c!==k);}note('set');changed();}
 const shortPost=id=>{const x=S.posts.find(x=>x.id===id);if(!x)return null;const t=x.text.replace(/\s+/g,' ');return t.length>30?t.slice(0,29)+'…':t;};
@@ -284,9 +284,14 @@ function diagnose(){let R=last;if(S.people.filter(p=>p.own>=12).length>=M.NP-8)r
 const helper=window.THelp.make(M);
 // следующий несделанный шаг подсвечивает свой блок и кнопку в нижней панели
 let guided={node:null,dock:null};
-function toolPanel(q){const p=S.people[who],h=helper(q.id,S,G,p,last,esc(person(p))),t=window.THelp.T[q.id],i=h.steps.findIndex(s=>!s.ok),cur=h.steps[i];guided={node:cur&&cur.node||null,dock:cur&&cur.dock||null};const cs=q.checks(S,G);
+function toolPanel(q){const p=S.people[who],h=helper(q.id,S,G,p,last,esc(person(p))),t=window.THelp.T[q.id],i=h.steps.findIndex(s=>!s.ok),cur=h.steps[i];guided={node:cur&&cur.node||null,dock:cur&&cur.dock||null,next:cur&&cur.next||null};const cs=q.checks(S,G);
  return`<h2>${q.title}</h2><p class="want">${t.want}</p><p class="ex">${t.ex}</p><ol class="steps">${h.steps.map((s,k)=>`<li class="${s.ok?'ok':k===i?'cur':'later'}">${s.text}${k===i&&s.why?`<small>${s.why}</small>`:''}</li>`).join('')}</ol>${h.now?`<div class="now">${h.now}</div>`:''}<b class="goal-h">Для победы:</b>${cs.map(c=>`<div class="check${c.ok?' ok':''}"><i>✓</i><span>${esc(c.label)}</span></div>`).join('')}${helpHTML()}<div class="hold"><u style="width:${100*S.hold/q.hold}%"></u></div><p class="dim" style="font-size:11.5px">Награда ${num(q.reward)} ₽.</p>`;}
-function markGuided(){$$('.node').forEach(e=>e.classList.toggle('todo',e.dataset.id===guided.node));$$('#dock button[data-add]').forEach(b=>b.classList.toggle('todo',!guided.node&&b.dataset.add===guided.dock));}
+// кнопка, на которую ссылается подсказка, всегда есть на обведённом блоке, даже если от него уже идёт провод
+function guideButton(){const el=guided.node&&guided.next&&nel(guided.node),want=guided.next,show=want==='@show',key=el?guided.node+':'+want:'';
+ let moved=false;$$('.need[data-guide]').forEach(e=>{if(e.dataset.guide!==key){e.remove();moved=true;}});
+ if(el&&!el.querySelector(show?'[data-show]':`[data-next="${want}"]`)){const d=document.createElement('div');d.className='need to next';d.dataset.guide=key;d.innerHTML=`<span>Нажми сюда:</span><button ${show?'data-show="1">+ показать в профиле':`data-next="${want}">+ ${M.B[want].title}<i>${NHINT[want]}</i>`}</button>`;el.querySelector('.what').after(d);moved=true;}
+ if(moved)drawWires();}
+function markGuided(){guideButton();$$('.node').forEach(e=>e.classList.toggle('todo',e.dataset.id===guided.node));$$('#dock button[data-add]').forEach(b=>b.classList.toggle('todo',!guided.node&&b.dataset.add===guided.dock));}
 function questPanel(){const q=M.QUESTS[S.quest];if(!q||!q.tool)guided={node:null,dock:null};$('#q-n').textContent=q?`${S.quest+1} из ${M.QUESTS.length}`:'все пройдены';const open=$('#q-b details')&&$('#q-b details').open;
  let h='';if(q&&q.tool){$('#q-n').textContent=`${S.quest+1} из ${M.QUESTS.length}`;h=toolPanel(q);}else if(!q)h='<h2>Всё пройдено</h2><p>Соцсеть работает. Можно строить дальше.</p>';else{const cs=q.checks(S,G),dg=diagnose();h=`${dg?`<div class="alarm">${esc(dg.text)}</div>`:''}<h2>${q.title}</h2><p>${q.goal}</p>${cs.map(c=>`<div class="check${c.ok?' ok':''}"><i>✓</i><span>${esc(c.label)}</span></div>`).join('')}${q.pred||q.test?(()=>{const p=S.people[who];return`<p class="mine${p.pk?' ok':''}">Выбранный сейчас человек, ${esc(person(p))}: ${p.pk?'✓ всё как надо':'✗ правило не выполнено'}</p>`;})():''}${helpHTML()}<div class="hold"><u style="width:${100*S.hold/q.hold}%"></u></div><p class="dim" style="font-size:11.5px">Награда ${num(q.reward)} ₽. Всё зелёное должно продержаться ${q.hold} с.${q.share?' Доля считается по тому, что люди реально увидели, и меняется плавно.':''}</p><details${open?' open':''}><summary>Подсказка</summary>${hintFor(q)}</details>`;}
  if(h!==questPanel.k){questPanel.k=h;$('#q-b').innerHTML=h;}}
