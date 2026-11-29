@@ -31,7 +31,7 @@ function addNode(type,p,x,y){if(type==='feed'&&G.nodes.some(n=>n.type==='feed'))
  const st=$('#stage').getBoundingClientRect();if(x===undefined){x=(st.width*.4-V.x)/V.z;y=(st.height*.25-V.y)/V.z;while(G.nodes.some(n=>Math.abs(n.x-x)<40&&Math.abs(n.y-y)<40)){x+=45;y+=45;}}
  remember();const n={id:'n'+(G.seq++),type,x:Math.round(x),y:Math.round(y),lv:0,p:{...JSON.parse(JSON.stringify(M.B[type].p||{})),...(p||{})}};if(type==='table')n.p.num=tableNum();G.nodes.push(n);note('add',n.id);sound('add');changed();return n;}
 function delNode(id){const n=node(id);remember(n.spent);sound('del');note('del',id);if(n.spent){S.money+=n.spent;toast('Деньги вернулись','+'+num(n.spent)+' ₽ за прокачку блока');}G.nodes=G.nodes.filter(m=>m!==n);G.wires=G.wires.filter(w=>w[0]!==id&&w[2]!==id);changed();}
-function changed(){armed=null;for(const p of S.people){delete p.rs;delete p.lastv;}render();update();save();}
+function changed(){armed=null;for(const p of S.people){delete p.rs;delete p.lastv;}trackEdit();render();update();save();}
 const ownedList=()=>M.SOURCES.filter(s=>S.src[s.id]);
 const portType=(n,port,dir)=>(dir==='out'?M.B[n.type].outs:M.insOf(G,n)).find(i=>i[0]===port)[2];
 function render(){const w=$('#world');w.querySelectorAll('.node').forEach(e=>e.remove());
@@ -341,7 +341,7 @@ paintWires();factory();
  const mine=feed&&last[feed.id].in.posts||[];
  $('#who-b').innerHTML=`${personFace(p.i,'who')}${own?'':'Схема пока ничего ему не даёт, идут случайные посты. '}Последний заход: ${dur(p.sec)}${p.k?', посмотрел постов: '+p.k:''}.${own&&S.quest>=unlockAt.src?topText(p,mine):''}<br><button data-open="feed">Открыть его ленту</button> <button data-open="people">Что о нём известно</button>`;
  const nw=$('#b-src');if(nw&&S.fresh&&S.fresh!==update.fresh){update.fresh=S.fresh;nw.classList.add('new');$$('.node[data-kind="signal"]').length&&render();}
- drawer();}
+ drawer();pagesLive();}
 $('#who-b').addEventListener('click',e=>{const p=e.target.dataset.open;if(p)go(p);});
 $('#who').addEventListener('change',e=>{who=+e.target.value;snap=null;update();save();});
 // ——— сайты внутри игрового браузера
@@ -357,7 +357,7 @@ const dossier=p=>ownedList().map(s=>{const v=M.signal(S,s.id,p);return[s.name,M.
 const peopleSelect=()=>`<button data-step="-1">◀</button><select data-person>${S.people.map(p=>`<option value="${p.i}"${p.i===who?' selected':''}>${person(p)}</option>`).join('')}</select><button data-step="1">▶</button>`;
 function takeSnap(){const p=S.people[who],f=M.feedFor(S,G,p),v=M.visit(S,p,f.list,false),sigs=G.nodes.filter(n=>n.type==='signal'&&S.src[n.p.src]&&G.wires.some(w=>w[0]===n.id)).map(n=>n.p.src);
  const info=[...new Set(sigs)].map(id=>({s:M.SRC[id],set:new Set(M.signal(S,id,p))}));
- snap={who,top:topText(p,f.list),own:f.own,sec:v.sec,rows:v.rows.map(r=>({x:r.x,w:r.w,bad:r.bad.length?r.bad.slice().sort((a,b)=>b[0]-a[0])[0][1]:null,match:info.filter(i=>i.set.has(M.FIELD[i.s.type](r.x,S))).map(i=>i.s.name),age:S.t-r.x.born}))};}
+ snap={who,top:topText(p,f.list),own:f.own,sec:v.sec,diff:editDiff(p,f,v),marks:snapMarks(p,f),rows:v.rows.map(r=>({x:r.x,w:r.w,bad:r.bad.length?r.bad.slice().sort((a,b)=>b[0]-a[0])[0][1]:null,match:info.filter(i=>i.set.has(M.FIELD[i.s.type](r.x,S))).map(i=>i.s.name),age:S.t-r.x.born}))};}
 // ——— лента как настоящая соцсеть: лица, профили, сообщества, счётчики, комментарии, картинки по темам
 const shash=(...a)=>{let h=2166136261;for(const x of a){h^=x+0x9e3779b9;h=Math.imul(h,16777619);h^=h>>>13;}h=Math.imul(h^(h>>>16),2246822507);return((h^(h>>>15))>>>0)/4294967296;};
 const pickBy=(l,...k)=>l[(shash(...k)*l.length)|0];
@@ -411,6 +411,7 @@ function postHTML(x,row){const a=author(x.author),long=x.text.length>260&&!openT
  ${x.fmt!=='текст'?`<div class="ph">${rough(picture(x.id,isStreet(x)?null:x.topic))}${x.fmt==='видео'?`<i class="play"></i><em>${Math.floor(x.dur/60)}:${String(x.dur%60).padStart(2,'0')}</em>`:''}<button data-photo="${x.id}" data-topic="${isStreet(x)?'':x.topic}">⬇ ${x.fmt==='видео'?'кадр':'фото'}</button></div>`:''}
  <div class="acts"><button data-like="${x.id}" class="${liked?'on':''}">♥ ${likesOf(x)+(liked?1:0)}</button><button data-comments="${x.id}" class="${openC.has(x.id)?'on':''}">💬 ${cm.length}</button><span>↗ ${repostsOf(x)}</span><span class="views">👁 ${viewsOf(x)}</span></div>
  ${openC.has(x.id)?`<div class="comments">${cm.map(c=>`<div class="cm"><button class="plain" data-author="${c.who}">${avatar(c.who,'sm')}</button><div><button class="link" data-author="${c.who}">${author(c.who)}</button> ${esc(c.text)}<small>♥ ${c.likes}</small>${c.reply?`<div class="cm re">${avatar(x.author,'sm')}<div><b>${a}</b> ${esc(c.reply)}</div></div>`:''}</div></div>`).join('')||'<p class="dim">Пока никто не написал.</p>'}</div>`:''}
+ ${row?rowTags(row):''}
  ${row&&marks?`<div class="marks"><div class="chips"><span>${M.TOPICS[x.topic]}</span><span>${x.long?'длинное':'короткое'}</span><span>${x.fmt}</span>${x.season?`<span>${x.season}</span>`:''}<span>${row.age>M.OLD?'старое':'свежее'}</span>${row.match.map(m=>`<span class="k">совпало: ${m}</span>`).join('')}</div><div class="react">досмотрел на ${Math.round(row.w*100)}%${row.w<M.BAR&&row.bad&&WHY[row.bad]?' — '+WHY[row.bad][0]:''}<div class="bar"><u style="width:${row.w*100}%"></u></div></div></div>`:''}</article>`;}
 function sideHTML(){const tc={},cc={};for(const x of S.posts){tc[x.topic]=(tc[x.topic]||0)+likesOf(x);if(x.comm>=0)cc[x.comm]=(cc[x.comm]||0)+1;}const top=o=>Object.entries(o).sort((a,b)=>b[1]-a[1]).slice(0,5);
  return`<aside><div class="box"><b>Сейчас обсуждают</b>${top(tc).map(([t,v])=>`<div class="tr">#${M.TOPICS[t]}<small>${v} отметок</small></div>`).join('')}</div><div class="box"><b>Активные сообщества</b>${top(cc).map(([c,v])=>`<button class="link c tr" data-comm="${c}">${cname(+c)}<small>${members(+c)} участников</small></button>`).join('')}</div></aside>`;}
@@ -419,30 +420,33 @@ function profileHTML(i){const a=S.authors[i],Sc=window.Social,bio=pickBy(Sc.BIO[
  return`<div class="prof"><div class="cover" style="background:linear-gradient(120deg,hsl(${i*47%360},45%,35%),hsl(${(i*47+70)%360},50%,55%))"></div><div class="ph-row">${avatar(i,'big')}<div><h3>${author(i)}</h3><span class="dim">${a.city!==null?M.CITIES[a.city]:'город не указан'} · в сети с ${1996+i%4} года</span></div></div><p>${bio}</p><div class="nums"><span><b>${followers(i)}</b> подписчиков</span><span><b>${(shash(S.seed,i,5)*180|0)+3}</b> подписок</span><span><b>${list.length}</b> свежих постов</span></div>${cs.length?`<p class="dim">Пишет в: ${cs.map(c=>`<button class="link c" data-comm="${c}">${cname(c)}</button>`).join(', ')}</p>`:''}</div>${list.slice(0,20).map(x=>postHTML(x)).join('')||'<article class="dim">Свежих постов нет.</article>'}`;}
 function commHTML(i){const list=S.posts.filter(x=>x.comm===i).reverse();return`<div class="prof"><div class="cover" style="background:linear-gradient(120deg,hsl(${i*83%360},40%,30%),hsl(${(i*83+40)%360},45%,52%))"></div><h3 style="padding:10px 15px 0">${cname(i)}</h3><div class="nums"><span><b>${members(i)}</b> участников</span><span><b>${list.length}</b> свежих постов</span></div></div>${list.slice(0,25).map(x=>postHTML(x)).join('')||'<article class="dim">Пока тихо.</article>'}`;}
 function feedHTML(){if(!snap||snap.who!==who)takeSnap();const p=S.people[who];
- const head=sview?`<div class="sh"><button data-home>← К ленте</button><b>${sview.t==='a'?'Профиль':'Сообщество'}</b></div>`:`<div class="sh"><b>Лента</b>${peopleSelect()}<button data-refresh>↻ Обновить</button><button data-marks class="${marks?'on':''}">${marks?'✓ ':''}Служебные метки</button><span>заход ${dur(snap.sec)}, постов: ${snap.rows.length}${snap.own?'':' · схема ничего не дала, посты случайные'}</span>${marks?`<span style="width:100%">${snap.top.slice(4).replace('<br>',' ')}</span>`:''}</div>`;
+ const head=sview?`<div class="sh"><button data-home>← К ленте</button><b>${sview.t==='a'?'Профиль':'Сообщество'}</b></div>`:`<div class="sh"><b>Лента</b>${peopleSelect()}<button data-refresh>↻ Обновить</button><button data-marks class="${marks?'on':''}">${marks?'✓ ':''}Служебные метки</button><span>если зайдёт сейчас: ${dur(snap.sec)}, постов: ${snap.rows.length}${snap.own?'':' · схема ничего не дала, посты случайные'}</span>${marks?`<span style="width:100%">${snap.top.slice(4).replace('<br>',' ')}</span>`:''}</div>`;
  const body=sview?(sview.t==='a'?profileHTML(sview.id):commHTML(sview.id)):snap.rows.map(r=>postHTML(r.x,r)).join('')+`<div class="stop">Здесь ${NAMES[p.i%24]} закрывает ленту</div>`;
- return head+`<div class="wrap"><div class="feed">${body}</div>${sideHTML()}</div>`;}
+ return`<div class="top">${head}${sview?'':barBlock()}</div>`+`<div class="wrap"><div class="feed">${body}</div>${sideHTML()}</div>`;}
 function socialClick(d){if(d.author!==undefined){sview={t:'a',id:+d.author};renderPage();return true;}if(d.comm!==undefined){sview={t:'c',id:+d.comm};renderPage();return true;}if('home'in d){sview=null;renderPage();return true;}if('marks'in d){marks=!marks;renderPage(true);return true;}
  for(const[k,set]of[['like',mine],['comments',openC],['more',openT]])if(d[k]!==undefined){const id=+d[k];if(set.has(id)&&k!=='more')set.delete(id);else set.add(id);renderPage(true);return true;}return false;}
-function peopleHTML(){const p=S.people[who];return`<div class="sh"><b>Люди</b><span>только то, что дают открытые источники. Где «пусто», сеть пока не знает</span></div><div class="cols"><nav>${S.people.map(q=>`<button data-pick="${q.i}" class="${q.i===who?'on':''}">${personFace(q.i,'pl')}${person(q)}</button>`).join('')}</nav><section><h3>${personFace(p.i,'ph3')}${person(p)}</h3><p class="dim" style="margin:4px 0 8px">сейчас сидит ${dur(p.sec)} за заход</p><p style="margin-bottom:8px"><button data-dl="one">⬇ Скачать таблицу о нём</button> <button data-dl="all">⬇ Скачать таблицу по всем людям</button> <button data-open="feed">Его лента</button></p>${table(['Источник','Что это','Значения сейчас'],dossier(p))}</section></div>`;}
+function peopleHTML(){const p=S.people[who];return`<div class="top"><div class="sh"><b>Люди</b><span>только то, что дают открытые источники. Где «пусто», сеть пока не знает</span></div>${barBlock()}</div><div class="cols"><nav>${S.people.map(q=>`<button data-pick="${q.i}" class="${q.i===who?'on':''}">${personFace(q.i,'pl')}${person(q)}</button>`).join('')}</nav><section><h3>${personFace(p.i,'ph3')}${person(p)}</h3><p class="dim" style="margin:4px 0 8px">сейчас сидит ${dur(p.sec)} за заход</p><p style="margin-bottom:8px"><button data-dl="one">⬇ Скачать таблицу о нём</button> <button data-dl="all">⬇ Скачать таблицу по всем людям</button> <button data-open="feed">Его лента</button></p>${table(['Источник','Что это','Значения сейчас'],dossier(p))}</section></div>`;}
 const CHATS=[['Администрация · спичрайтеры','Участник А'],['Серверная','Участник Б'],['Без названия','Участник В']];
 function chatHTML(){return`<div class="sh"><b>Личные переписки</b><span>тексты появятся позже: здесь только окно</span></div><div class="cols"><nav>${CHATS.map((c,i)=>`<button data-chat="${i}" class="${i===chat?'on':''}">${c[0]}</button>`).join('')}</nav><section>${[0,1,2,3,4].map(i=>`<div class="msg${i%2?' b':''}"><small>${i%2?'Участник Г':CHATS[chat][1]}</small><i>‹здесь будет текст сообщения›</i></div>`).join('')}</section></div>`;}
 function filesHTML(){const f=files.find(x=>x.id===fileOpen)||files[files.length-1];return`<div class="sh"><b>Загрузки</b><span>диск игрового ПК: ${files.length} из 40</span></div><div class="cols"><nav>${files.map(x=>`<button data-file="${x.id}" class="${f&&x.id===f.id?'on':''}">${x.kind==='photo'?'🖼':'▦'} ${esc(x.name)}</button>`).join('')||'<p class="dim" style="padding:10px">Пусто. Фото скачиваются из ленты, таблицы — со страницы «Люди».</p>'}</nav><section>${f?`<p style="margin-bottom:8px"><b>${esc(f.name)}</b> <button data-del="${f.id}">${delArm===f.id?'Точно удалить?':'Удалить'}</button></p>${f.kind==='photo'?`<div class="ph" style="max-width:760px">${rough(picture(f.seed,f.topic)).replace('<svg ','<svg style="height:auto" ')}</div>`:table(f.cols,f.rows)}`:''}</section></div>`;}
-function renderPage(keep){const box=$('#page'),els=()=>[box,...box.querySelectorAll('nav,section')],sc=els().map(e=>e.scrollTop);box.classList.toggle('on',page!=='work');box.innerHTML=page==='feed'?feedHTML():page==='people'?peopleHTML():page==='chat'?chatHTML():page==='files'?filesHTML():'';els().forEach((e,i)=>e.scrollTop=keep?sc[i]||0:0);}
 function go(p){if(HOST)HOST.page(p);sview=null;page=p;snap=null;delArm=null;$('#addr').textContent=URLS[p];$$('#br [data-page]').forEach(b=>b.classList.toggle('on',b.dataset.page===p));arm(null);renderPage();}
 $('#br').addEventListener('click',e=>{const b=e.target.closest('[data-page]');if(b)go(b.dataset.page);});
 function pickPerson(i){sview=null;who=(i+S.people.length)%S.people.length;$('#who').value=who;snap=null;}
-$('#page').addEventListener('change',e=>{if(e.target.dataset.person!==undefined){pickPerson(+e.target.value);renderPage();}});
-$('#page').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+function pageChange(e){if(e.target.dataset.person!==undefined){pickPerson(+e.target.value);renderPage();}}
+$('#page').addEventListener('change',pageChange);
+function pageClick(e){const man=e.target.closest('[data-man]');if(man){pickPerson(+man.dataset.man);renderPage();return;}const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+ if('qcheck'in d||d.check){showCheck();return;}
  if(socialClick(d))return;
  if(d.step){pickPerson(who+ +d.step);renderPage();}else if('refresh'in d){snap=null;renderPage();}else if(d.photo){addFile({kind:'photo',name:'фото_'+d.photo+'.png',seed:+d.photo,topic:d.topic===''?null:+d.topic});renderPage(true);}
- else if(d.pick){pickPerson(+d.pick);renderPage(true);}else if(d.open)go(d.open);
+ else if(d.pick){pickPerson(+d.pick);renderPage(true);}else if(d.open)openPage(d.open);
  else if(d.dl==='one'){const p=S.people[who];addFile({kind:'table',name:'человек_'+p.no+'.csv',cols:['Источник','Что это','Значения'],rows:dossier(p)});}
  else if(d.dl==='all'){const l=ownedList();addFile({kind:'table',name:'все_люди.csv',cols:['Человек',...l.map(s=>s.name)],rows:S.people.map(p=>[person(p),...l.map(s=>sigText({type:s.type,values:M.signal(S,s.id,p)},3))])});}
  else if(d.chat){chat=+d.chat;renderPage();}else if(d.file){fileOpen=d.file;delArm=null;renderPage(true);}
- else if(d.del){if(delArm===d.del){files=files.filter(f=>f.id!==d.del);delArm=null;fileOpen=null;$('#fcount').textContent=files.length||'';save();}else delArm=d.del;renderPage(true);}});
+ else if(d.del){if(delArm===d.del){files=files.filter(f=>f.id!==d.del);delArm=null;fileOpen=null;$('#fcount').textContent=files.length||'';save();}else delArm=d.del;renderPage(true);}}
+$('#page').addEventListener('click',pageClick);
 /*JUICE*/
 /*CHECK*/
+/*LIVE*/
 // ——— что весело, а что нет
 function askRate(i){rateFor=i;$('#rate-t').textContent=`«${M.QUESTS[i].title}»: как было?`;$('#rate').classList.add('on');}
 $('#rate').addEventListener('click',e=>{const b=e.target.closest('[data-rate]');if(!b)return;if(b.dataset.rate)note('rate',[rateFor,b.dataset.rate]);$('#rate').classList.remove('on');save();});
@@ -471,7 +475,7 @@ window.__resume=()=>paused=false;
 let acc=0,prev=performance.now();
 setInterval(()=>{const now=performance.now();const dt=Math.min(1,(now-prev)/1000);acc+=dt*speed;prev=now;if(paused||hidden){acc=0;return;}F.sec+=dt;let k=0;while(acc>=1&&k<20){M.step(S,G);events();acc--;k++;if(paused)break;}if(k){if(!drag&&!(document.activeElement&&/SELECT|INPUT/.test(document.activeElement.tagName)))update();if(now-saveAt>5000){saveAt=now;save();}}},200);
 document.addEventListener('visibilitychange',()=>{hidden=document.hidden;prev=performance.now();if(hidden)save();});addEventListener('pagehide',save);
-function boot(){past=[];skipArm=-1;undoButton();$('#who').innerHTML=S.people.map(p=>`<option value="${p.i}">${person(p)}</option>`).join('');$('#who').value=who;$('#fcount').textContent=files.length||'';update.fresh=null;drawerKey='';questPanel.k='';render();go('work');update();}
+function boot(){past=[];skipArm=-1;undoButton();$('#who').innerHTML=S.people.map(p=>`<option value="${p.i}">${person(p)}</option>`).join('');$('#who').value=who;$('#fcount').textContent=files.length||'';update.fresh=null;drawerKey='';questPanel.k='';trackReset();render();go('work');update();}
 if(HOST)document.body.classList.add('embedded');if(!load())fresh();F.sessions++;note('session');boot();
-window.__game={info:id=>M.QUESTS.find(q=>q.id==="t_themes").info(S,G,node(id)),render,go,save,get S(){return S;},get G(){return G;},tidy,fit,run:n=>{for(let i=0;i<n;i++){M.step(S,G);events();}update();}};
+window.__game={mirror,info:id=>M.QUESTS.find(q=>q.id==="t_themes").info(S,G,node(id)),render,go,save,get S(){return S;},get G(){return G;},tidy,fit,run:n=>{for(let i=0;i<n;i++){M.step(S,G);events();}update();}};
 })();

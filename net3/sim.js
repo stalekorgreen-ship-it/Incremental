@@ -136,7 +136,7 @@ function runFor(S,G,p,ctx){ctx=ctx||ctxOf(S);const R={},order=ctx.order||(ctx.or
 // что увидит человек: выход ленты; если схема не дала ничего — случайные посты
 function feedFor(S,G,p,ctx){const R=runFor(S,G,p,ctx),f=G.nodes.find(n=>n.type==='feed');let list=f&&R[f.id].in.posts||[];const own=list.length;list=list.slice(0,60);
  if(list.length<12){const have=new Set(list.map(x=>x.id)),n=S.posts.length;for(let i=0;i<40&&list.length<(own?12:30)&&n;i++){const x=S.posts[(hash(S.seed,p.i,S.t,i)*n)|0];if(!have.has(x.id)){have.add(x.id);list=list.concat(x);}}}
- let rec=[];if(QUESTS[S.quest]&&QUESTS[S.quest].rec){const ids=profileList(G,R);if(ids.length){const before=new Set(list.map(x=>x.id)),next=recommend(S,p,list,ids.slice(0,5));rec=next.slice(0,RECN).filter((x,i)=>next!==list).map(x=>x.id);list=next;}}
+ let rec=[];if(QUESTS[S.quest]&&QUESTS[S.quest].rec){const ids=profileList(G,R);if(ids.length){const next=recommend(S,p,list,ids.slice(0,5));rec=next.added||[];list=next;}}
  return{R,list,own,rec};}
 // сеть берёт посты из профиля человека и ставит ему наверх свежее на те же темы.
 // Что получится, зависит только от того, какие посты туда положил алгоритм игрока
@@ -145,7 +145,7 @@ const profileList=(G,R)=>{for(const n of G.nodes)if(n.type==='show'){const v=R[n
 function recommend(S,p,list,ids){const log=p.hlog||{},want=ids.map(i=>log[i]&&log[i][2]).filter(t=>t!==undefined&&t!==null);if(!want.length)return list;
  const seen=new Set(p.seen),taken=new Set(),top=[],all=S.posts;
  for(let k=0;k<RECN;k++){const t=want[k%want.length];for(let i=all.length-1;i>=0;i--){const x=all[i];if(x.topic===t&&!seen.has(x.id)&&!taken.has(x.id)){taken.add(x.id);top.push(x);break;}}}
- return top.concat(list.filter(x=>!taken.has(x.id))).slice(0,60);}
+ return Object.assign(top.concat(list.filter(x=>!taken.has(x.id))).slice(0,60),{added:top.map(x=>x.id)});}
 // один визит: человек листает, пока хватает терпения
 const BAR=.64;
 function visit(S,p,list,live){p.seenSet=new Set(p.seen);let pat=1,sec=0,k=0;const prev=[],why={},rows=[];for(const x of list){const{a,bad,tags}=appeal(S,p,x,prev);const w=Math.max(.03,Math.min(1,a));sec+=(30+x.dur*.3)*w+3;k++;pat=Math.min(2.2,pat+(w-BAR)*(w<BAR?1.15:.8));prev.unshift(x.topic);prev.length=Math.min(prev.length,2);
