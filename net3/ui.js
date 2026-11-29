@@ -113,16 +113,21 @@ function needHTML(n){let h='';
  if(n.type==='give'&&n.p.out&&free){
   const c=[];for(const m of G.nodes){if(m===n||M.reaches(G,m.id,n.id))continue;for(const[port,label] of M.insOf(G,m))if(!G.wires.some(w=>w[2]===m.id&&w[3]===port)&&M.fits(G,n.id,'v',m.id,port))c.push(`<button data-join="${n.id}:v:${m.id}:${port}">${esc(titleOf(m))} · ${esc(label)}</button>`);}
   h+=`<div class="need to"><span>Куда отдать результат?</span>${c.slice(0,4).join('')}<button data-show="1">+ показать в профиле</button></div>`;}
- // следующий шаг цепочки ставится одной кнопкой
- if(NEXT[n.type]&&free&&ready(n)){const l=NEXT[n.type].filter(t=>unlockAt[t]===undefined||S.quest>=unlockAt[t]);
+ // следующий шаг цепочки ставится одной кнопкой; пропущенный ранний блок встанет на своё место сам.
+ // У таблицы кнопки есть всегда: от неё можно вести несколько цепочек.
+ if(NEXT[n.type]&&(free||n.type==='table')){const l=nextList(n);
   if(l.length)h+=`<div class="need to next"><span>Что дальше?</span>${l.map(t=>`<button data-next="${t}">+ ${M.B[t].title}<i>${NHINT[t]}</i></button>`).join('')}</div>`;}
  return h;}
 const NEXT={table:['pick','group'],pick:['group','give'],group:['top','div','give'],div:['top','give'],top:['give']};
+function nextList(n){const have=T.chainOf(G,n).map(c=>c.type),r=ready(n)?[...NEXT[n.type]]:[];
+ // «Отбор» и «Подсчёт» предлагаются, даже если их пропустили
+ if(n.type!=='table')for(const t of['group','pick'])if(!have.includes(t)&&t!==n.type&&!r.includes(t))r.unshift(t);
+ return r.filter(t=>!have.includes(t)&&(unlockAt[t]===undefined||S.quest>=unlockAt[t]));}
 const NHINT={pick:'оставить только нужное',group:'склеить и посчитать',div:'одно ÷ другое',top:'лучшие наверх',give:'отдать другим блокам'};
 const ready=n=>n.type==='table'?T.colsOf(G,n.id).length>0:n.type==='pick'||n.type==='top'?T.outCols(G,n).length>0:n.type==='group'?!!n.p.by||(n.p.aggs||[]).length>0:!!(n.p.a&&n.p.b);
 function needClick(n,d){if(d.join){const[a,ap,b,bp]=d.join.split(':');remember();if(M.connect(G,a,ap,b,bp)){note('wire');changed();}else past.pop();return;}
  const w=nel(n.id).offsetWidth;
- if(d.next){let x=n.x+w+60,y=n.y;while(G.nodes.some(m=>Math.abs(m.x-x)<200&&Math.abs(m.y-y)<140))y+=170;const m=addNode(d.next,null,x,y);if(m){M.connect(G,n.id,'tab',m.id,'tab');changed();reveal(m.id);}return;}
+ if(d.next){let x=n.x+w+60,y=n.y;while(G.nodes.some(m=>Math.abs(m.x-x)<200&&Math.abs(m.y-y)<140))y+=170;const m=addNode(d.next,null,x,y);if(m){T.insert(G,n,m);changed();if(T.RANK[m.type]<T.RANK[n.type]){tidy();toast('Блок встал на своё место','«'+M.B[m.type].title+'» работает раньше, чем «'+M.B[n.type].title+'».');}else reveal(m.id);}return;}
  if(d.show){const m=addNode('show',null,n.x+w+90,n.y);M.connect(G,n.id,'v',m.id,'v');}
  else{const[type,port]=d.make.split(':');let y=n.y;while(G.nodes.some(m=>Math.abs(m.x-(n.x-330))<200&&Math.abs(m.y-y)<140))y+=160;const m=addNode(type,null,n.x-330,y);if(m)M.connect(G,m.id,M.B[type].outs[0][0],n.id,port);}
  changed();}
@@ -144,7 +149,7 @@ function dropEmptyTable(id){const t=node(id);if(!t||!t.auto||G.wires.some(w=>w[0
 function newTable(n){const t={id:'n'+(G.seq++),type:'table',auto:true,x:n.x+330,y:n.y,lv:0,p:{num:tableNum()}};while(G.nodes.some(m=>Math.abs(m.x-t.x)<200&&Math.abs(m.y-t.y)<150))t.y+=170;G.nodes.push(t);return t.id;}
 const lab=k=>T.label(k);
 // что приходит в блок: таблица или предыдущий блок цепочки
-function stageIn(n){const src=T.source(G,n.id,'tab');return src?T.outCols(G,src):null;}
+function stageIn(n){let src=T.source(G,n.id,'tab');return src?T.outCols(G,src):null;}
 const numCols=l=>l.filter(k=>k!=='calc'&&!T.KEYS.includes(k)&&k!=='name');
 const virt=n=>{const F=T.flat(G);return[F,F.nodes.find(m=>m.id===n.id)];};
 const STAGE={
@@ -213,7 +218,7 @@ function toolLive(n,r,p){const who_=esc(NAMES[p.i%24]);
   if(!t)return[r.out.why||'настрой блок',true];const cols=T.outCols(G,n),rows=t.rows||[],src=T.source(G,n.id,'tab');
   const tb=src.type==='table'&&S.tab&&S.tab[src.id],was=src.type==='table'?(tb?Object.values(tb.m).reduce((a,l)=>a+l.length,0):0):last&&last[src.id]&&last[src.id].out.tab?last[src.id].out.tab.total:undefined;
   const count=n.type==='pick'&&r.out.picked!==undefined?r.out.picked:t.total;
-  const funnel=was===undefined||n.type==='div'?'':`<div class="funnel">пришло: ${was} → ${n.type==='group'?'строк':'осталось'}: ${count}</div>`;
+  const funnel=was===undefined||n.type==='div'||count>was?(src.type==='table'&&count>was?'<div class="funnel">слова раскрыты: каждое слово — своя строка</div>':''):`<div class="funnel">пришло: ${was} → ${n.type==='group'?'строк':'осталось'}: ${count}</div>`;
   return[funnel+(rows.length?grid(cols,rows.slice(0,3))+(t.total>3?'…показаны первые 3':''):'ни одной строки'),false];}
  if(n.type==='theme'){if(!r.in.tab)return['подключи таблицу лайков с ID и словами',true];if(!n.p.seed)return['выбери слово-зацепку',true];const v=r.out.v;if(!v)return['в таблице должны быть столбцы ID и слово',true];return[(v.fits?`${who_} из этой аудитории. Постов темы для него: ${v.values.length}`:`${who_} не из этой аудитории: ему эти посты не идут`)+v.values.map(shortPost).filter(Boolean).slice(0,3).map(t=>`<div class="pl">${esc(t)}</div>`).join(''),false];}
  const v=r.in.v;return v?[`<div class="prow">${personFace(p.i,'md')}<div><b>${esc(person(p))}</b><br>`+sigHTML(v)+'</div></div>',false]:['подключи, что показать',true];}
@@ -286,6 +291,18 @@ function questPanel(){const q=M.QUESTS[S.quest];if(!q||!q.tool)guided={node:null
  let h='';if(q&&q.tool){$('#q-n').textContent=`${S.quest+1} из ${M.QUESTS.length}`;h=toolPanel(q);}else if(!q)h='<h2>Всё пройдено</h2><p>Соцсеть работает. Можно строить дальше.</p>';else{const cs=q.checks(S,G),dg=diagnose();h=`${dg?`<div class="alarm">${esc(dg.text)}</div>`:''}<h2>${q.title}</h2><p>${q.goal}</p>${cs.map(c=>`<div class="check${c.ok?' ok':''}"><i>✓</i><span>${esc(c.label)}</span></div>`).join('')}${q.pred||q.test?(()=>{const p=S.people[who];return`<p class="mine${p.pk?' ok':''}">Выбранный сейчас человек, ${esc(person(p))}: ${p.pk?'✓ всё как надо':'✗ правило не выполнено'}</p>`;})():''}${helpHTML()}<div class="hold"><u style="width:${100*S.hold/q.hold}%"></u></div><p class="dim" style="font-size:11.5px">Награда ${num(q.reward)} ₽. Всё зелёное должно продержаться ${q.hold} с.${q.share?' Доля считается по тому, что люди реально увидели, и меняется плавно.':''}</p><details${open?' open':''}><summary>Подсказка</summary>${hintFor(q)}</details>`;}
  if(h!==questPanel.k){questPanel.k=h;$('#q-b').innerHTML=h;}}
 const topText=(p,list)=>{const t=M.topOf(S,p,list);return`<br><b>Первые ${t.n}:</b> из подписок ${t.subs}, из его сообществ ${t.comm}, ни то ни другое ${t.new}. Из города, где он сейчас, ${t.here}.<br>${t.gone?'<b>Сегодня он в другом городе.</b>':'Сегодня он дома.'}`;};
+// отклик ленты: сразу видно, ожила она, сломалась, и стали ли люди сидеть дольше
+let pulse={sig:null,ok:null,base:0};
+function feedPulse(n,el,r){const got=r.in.posts?r.in.posts.length:0,ok=got>=12;
+ const up=new Set([n.id]);for(let i=0;i<40;i++){let more=false;for(const w of G.wires)if(up.has(w[2])&&!up.has(w[0])){up.add(w[0]);more=true;}if(!more)break;}
+ const sig=JSON.stringify([G.wires.filter(w=>up.has(w[2])),G.nodes.filter(m=>up.has(m.id)).map(m=>[m.id,m.p])]);
+ if(sig!==pulse.sig){if(pulse.sig!==null)pulse.base=S.sec;pulse.sig=sig;}
+ if(ok!==pulse.ok){const first=pulse.ok===null;pulse.ok=ok;if(!first||ok){el.classList.remove('alive','broken');void el.offsetWidth;el.classList.add(ok?'alive':'broken');sound(ok?'mile':'broke');pulse.until=Date.now()+2500;}}
+ else if(Date.now()<pulse.until)el.classList.add(ok?'alive':'broken');
+ // восемь человек: кому лента не даёт постов, тот уходит
+ const faces=S.people.slice(0,8).map(p=>`<span class="pf${ok?'':' left'}">${personFace(p.i,'pl')}</span>`).join('');
+ const d=pulse.base?(S.sec-pulse.base)/pulse.base:0,move=Math.abs(d)<.04?'':`<b class="${d>0?'good':'bad'}">${d>0?'▲ сидят дольше':'▼ уходят раньше'}: ${dur(pulse.base)} → ${dur(S.sec)}</b>`;
+ return`<div class="scroll${ok?' run':''}"><i></i><i></i><i></i><i></i></div><div class="faces">${faces}</div>${ok?`этому человеку: ${Math.min(60,got)} постов`:'<b class="bad">Ленте нечего показать. Люди уходят!</b>'}${move}`;}
 function update(){const ctx=M.ctxOf(S),p=S.people[who];last=M.runFor(S,G,p,ctx);
  $('#day').textContent=`День ${M.dayOf(S)+1} · ${M.SLOTS[M.slotOf(S)]}${M.weekend(S)?' · выходной':''}`;
  $('#v-sec').textContent=dur(S.sec);const next=M.MILES[S.mile];$('#v-sub').textContent=`заход ${dur(S.visit)} × ${dec(M.times(S.visit))} раза в день`+(next?` · премия на ${dur(next[0])}: ${num(next[1])} ₽`:'');
@@ -297,7 +314,7 @@ function update(){const ctx=M.ctxOf(S),p=S.people[who];last=M.runFor(S,G,p,ctx);
   else if(n.type==='match')t=r.out.yes?`подходят ${len(r.out.yes)}, остальные ${len(r.out.no)}`:(warn=true,'подключи посты и «с чем сравнить»');
   else if(n.type==='lists'||n.type==='rank')t=r.out.out?`выходит постов: ${len(r.out.out)}${n.type==='lists'&&!r.in.b?' (второй список не подключён)':''}`:(warn=true,'подключи посты');
   else if(T.TYPES.includes(n.type)){[t,warn]=toolLive(n,r,p);}
-   else{const list=r.in.posts;t=list?`этому человеку: ${Math.min(60,list.length)} постов`:(warn=true,'подключи посты');}
+   else{t=feedPulse(n,el,r);warn=!(r.in.posts&&r.in.posts.length>=12);const list=r.in.posts;if(!t)t=list?`этому человеку: ${Math.min(60,list.length)} постов`:(warn=true,'подключи посты');}
   const jam=S.jam&&S.jam.id===n.id;if(r.load&&r.load.inn>r.load.cap){warn=true;t+=`<br>берёт только ${r.load.cap} из ${r.load.inn}: остальные не рассматриваются. Это лечит кнопка ▲`;}
   live.innerHTML=t;live.classList.toggle('warn',warn);
   const up=el.querySelector('.up');if(up){const max=(n.lv||0)>=20,c=max?0:M.nodePrice(G,n);up.textContent=max?'ур. 20 — максимум':`▲ ${M.capOf(n)} → ${M.capOf(n,(n.lv||0)+1)} постов · ${num(c)} ₽`;up.disabled=max||S.money<c;up.classList.toggle('can',!max&&S.money>=c);up.classList.toggle('hot',!!jam);}}

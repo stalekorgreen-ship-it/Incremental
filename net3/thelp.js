@@ -29,7 +29,7 @@ function make(M){const Tl=M.Tl;
  // шаг про один блок цепочки: подсказывает, какой блок поставить и куда
  function chainStep(G,t,k,type,text,ok,why){const real=k&&G.nodes.find(n=>n.id===k.id);let at=real;while(at&&at.type!==type&&Tl.STAGES.includes(at.type))at=from(G,at,'tab');if(at&&at.type!==type)at=null;
   const loose=G.nodes.find(n=>n.type===type&&!from(G,n,'tab'));
-  const hint=at?why:loose?'Подключи этот блок: протяни оранжевый провод в его вход «записи».':real?`Нажми на предыдущем блоке «Что дальше?» → «+ ${NAMES_[type]}».`:`Нажми «+ ${NAMES_[type]}» под таблицей или возьми блок внизу и проведи в него оранжевый провод.`;
+  const hint=at?why:loose?'Подключи этот блок: протяни оранжевый провод в его вход «записи».':real?`На блоках этой цепочки нажми «+ ${NAMES_[type]}»: блок сам встанет на своё место.`:`Нажми «+ ${NAMES_[type]}» под таблицей или возьми блок внизу и проведи в него оранжевый провод.`;
   return step(text,ok,hint,at||loose||real||t,at||loose||real?null:type);}
  const toShow=(G,k)=>k&&all(G,'show').find(n=>{const m=from(G,n,'v');return!!m&&m.id===k.id;});
  const showStep=(G,k,what)=>step(`Покажи ${what} «В профиле человека»`,toShow(G,k),'На блоке «Выдать» нажми «+ показать в профиле».',toShow(G,k)||all(G,'show')[0]||(k&&G.nodes.find(n=>n.id===k.id)),all(G,'show').length?null:'show');

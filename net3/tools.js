@@ -75,6 +75,12 @@ function flat(G){if(!G.nodes.some(n=>STAGES.includes(n.type)))return G;const byI
   for(const s of chain){for(const k of KEEP[s.type])if(s.p[k]!==undefined)p[k]=s.p[k];const port=s.type==='pick'?'of':s.type==='div'?'add':null,w=port&&into.get(s.id+'|'+port);if(w)wires.push([w[0],w[1],n.id,port]);}
   nodes.push({...n,type:'sum',stage:n.type,p});}
  return{...G,nodes,wires,flat:true};}
+// блоки цепочки от начала до n включительно
+function chainOf(G,n){const r=[];let c=n;while(c&&STAGES.includes(c.type)&&r.length<12){r.unshift(c);c=source(G,c.id,'tab');}return r;}
+// новый блок m ставится в цепочку блока n на своё место, даже если он должен стоять раньше
+function insert(G,n,m){const chain=chainOf(G,n),later=chain.find(c=>RANK[c.type]>RANK[m.type]);
+ const before=later?source(G,later.id,'tab'):n;if(before){G.wires=G.wires.filter(w=>!(w[2]===m.id&&w[3]==='tab'));G.wires.push([before.id,'tab',m.id,'tab']);}
+ if(later){G.wires=G.wires.filter(w=>!(w[2]===later.id&&w[3]==='tab'));G.wires.push([m.id,'tab',later.id,'tab']);}}
 // какие столбцы выйдут из блока
 function outCols(G,n,deep){if(!n||(deep||0)>6)return[];if(STAGES.includes(n.type)){const F=flat(G);return outCols(F,F.nodes.find(m=>m.id===n.id),deep);}if(n.type==='table')return colsOf(G,n.id);if(n.type!=='sum')return[];const inp=outCols(G,source(G,n.id,'tab'),(deep||0)+1),r=[];
  // блок цепочки до «Подсчёта» ничего не склеивает: столбцы проходят насквозь
@@ -164,5 +170,5 @@ function run(S,G,n,I,o,ctx,p,R){
  else if(n.type==='sum')summary(S,G,n,I,o,ctx,p,R);
  else if(STAGES.includes(n.type)){const F=ctx.flat&&ctx.flat.of===G?ctx.flat.g:(ctx.flat={of:G,g:flat(G)}).g;const J={...I};for(const w of F.wires)if(w[2]===n.id&&w[3]!=='tab'){const r=R[w[0]];if(r&&r.out[w[1]])J[w[3]]=r.out[w[1]];}const v=F.nodes.find(m=>m.id===n.id);if(n.type==='give')summary(S,F,v,J,o,ctx,p,R);else if(J.tab)lazyTab(o,n.id,x=>summary(S,F,v,J,x,ctx,p,R));}
  else if(n.type==='theme'){const d=themeData(S,G,n,I,ctx,R);if(d.ready&&n.p.seed){const t=d.m[p.i]||{};const fits=d.aud.includes(p.i)||d.words.filter(a=>(t[a[0]]||0)>=2).length>=3;const sn=new Set(p.seen||[]);o.v={type:'post',values:fits?d.posts.filter(i=>!sn.has(i)):[],theme:true,fits};}}}
-const API={STAGES,RANK,flat,EV,CMD,COL,SW,FN,WHERE,KEYS,TYPES,BLOCKS,NAMES,wordsOf,form,fullSec,eventsOf,colsFor,colsOf,outCols,addCols,insFor,label,aggKey,source,writers,tableData,rawRows,record,run,themeData,seeds};
+const API={STAGES,RANK,flat,chainOf,insert,EV,CMD,COL,SW,FN,WHERE,KEYS,TYPES,BLOCKS,NAMES,wordsOf,form,fullSec,eventsOf,colsFor,colsOf,outCols,addCols,insFor,label,aggKey,source,writers,tableData,rawRows,record,run,themeData,seeds};
 if(typeof module!=='undefined')module.exports=API;else root.Tools=API;})(typeof window!=='undefined'?window:globalThis);
