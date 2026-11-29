@@ -23,7 +23,7 @@ input:not([type=checkbox]):not([type=radio]),textarea,select{border:0;box-shadow
 #desk{bottom:30px}
 /* значки */
 .ico{width:78px;gap:3px}.ico svg{width:32px;height:32px;image-rendering:pixelated}.ico span{text-shadow:none;padding:0 2px;border:1px solid transparent}
-#icons .ico span{color:#fff}.ico.sel svg{filter:brightness(.7) sepia(1) hue-rotate(180deg) saturate(4)}.ico.sel span{background:#0a246a;color:#fff!important;border:1px dotted #ffff80;outline:0}
+#icons .ico span{color:#fff;text-shadow:1px 1px 0 #000,-1px 0 0 #000,0 -1px 0 #000,0 0 3px #000}.ico.sel svg{filter:brightness(.7) sepia(1) hue-rotate(180deg) saturate(4)}.ico.sel span{background:#0a246a;color:#fff!important;border:1px dotted #ffff80;outline:0}
 .lasso{position:fixed;border:1px dotted #fff;mix-blend-mode:difference;z-index:9800;pointer-events:none}
 /* окна */
 .win{border:0;padding:3px;box-shadow:var(--up),2px 2px 0 rgba(0,0,0,.25);animation:winopen .12s steps(3)}@keyframes winopen{from{transform:scale(.7);opacity:.4}}
