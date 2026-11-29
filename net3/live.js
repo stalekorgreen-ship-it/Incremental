@@ -31,10 +31,18 @@ function qbarHTML(){const q=M.QUESTS[S.quest],p=S.people[who],done=doneQ?`<div c
  h+=`<div class="qc">${q.checks(S,G).map(c=>`<div class="${c.ok?'y':''}">${c.ok?'✓':'○'} ${esc(c.label)}</div>`).join('')}</div>`;
  return h+diffHTML();}
 const barBlock=()=>{const h=qbarHTML();return`<div class="qres" data-h="${shash(h.length,...[...h].map(c=>c.charCodeAt(0)))}">${h}</div>`;};
+// всё, что схема кладёт блоком «В профиль человека», лежит и на сайте
+function profileCard(p){const l=G.nodes.filter(n=>n.type==='show');if(!l.length)return'';const R=M.runFor(S,G,p,M.ctxOf(S));return`<div class="pcard">${pcardInner(p,R,l)}</div>`;}
+function pcardInner(p,R,l){return`<small>В профиле: ${esc(person(p))}. Сюда кладёт твой блок «В профиль человека»</small>`+l.map(n=>{const v=R[n.id]&&R[n.id].in.v,h=v&&sigHTML(v);if(v&&v.type==='num'&&v.values.length){const x=onlineOf(p,R);return`<div class="row">${x?'Сидит в сети за один заход, в среднем:<br>':'Число из твоей схемы:<br>'}${h}${x?' <b>с</b>':''}</div>`;}
+ return`<div class="row">${h||'<span class="dim">пока пусто</span>'}</div>`;}).join('');}
+// число подписано «сколько сидит», только если оно и правда совпало с его заходами
+const onlineOf=(p,R)=>{const q=M.QUESTS.find(q=>q.id==='t_online');return q.report(S,G,p,{R}).ok;};
 function paintBox(box,pg,keep){const els=()=>[box,...box.querySelectorAll('nav,section')],sc=els().map(e=>e.scrollTop);box.classList.toggle('on',pg!=='work');box.innerHTML=pg==='feed'?feedHTML():pg==='people'?peopleHTML():pg==='chat'?chatHTML():pg==='files'?filesHTML():'';els().forEach((e,i)=>e.scrollTop=keep?sc[i]||0:0);}
 function paintMirror(v){const s=sview;sview=v.sview;const k=[v.page,who,JSON.stringify(v.sview)].join();paintBox(v.box,v.page,v.k===k);v.k=k;sview=s;}
 function renderPage(keep){if(acting)return;paintBox($('#page'),page,keep);views.forEach(paintMirror);}
-function updateBars(){const boxes=[...(page==='work'?[]:[$('#page')]),...views.map(v=>v.box)].map(b=>b.querySelector('.qres')).filter(Boolean);if(!boxes.length)return;
+function updateCards(){const boxes=[...(page==='work'?[]:[$('#page')]),...views.map(v=>v.box)].map(b=>b.querySelector('.pcard')).filter(Boolean);if(!boxes.length)return;
+ const h=profileCard(S.people[who]),t=document.createElement('div');t.innerHTML=h;const n=t.firstChild;if(!n)return;for(const b of boxes)if(b.innerHTML!==n.innerHTML)b.innerHTML=n.innerHTML;}
+function updateBars(){updateCards();const boxes=[...(page==='work'?[]:[$('#page')]),...views.map(v=>v.box)].map(b=>b.querySelector('.qres')).filter(Boolean);if(!boxes.length)return;
  const t=document.createElement('div');t.innerHTML=barBlock();const n=t.firstChild;for(const b of boxes)if(b.dataset.h!==n.dataset.h){b.dataset.h=n.dataset.h;b.innerHTML=n.innerHTML;}}
 function pagesLive(){trackEdit();if(seenQ!==S.quest){const q=M.QUESTS[seenQ];if(q&&S.quest>seenQ)doneQ=q.title;seenQ=S.quest;}
  const k=[who,S.quest,lastSig].join('|');if(k!==liveKey){liveKey=k;snap=null;if(page!=='work'||views.length){const a=document.activeElement;if(!(a&&a.tagName==='SELECT'&&a.dataset.person!==undefined))renderPage(true);}}else updateBars();}

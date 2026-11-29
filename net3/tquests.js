@@ -24,7 +24,7 @@ const rHold=(S,G,p,R)=>{const v=shown(G,R,'post'),log=p.hlog||{},pool=[...inTabl
  const base=pool.length>=5?pool:all,top=base.slice().sort((a,b)=>ratio(log[b])-ratio(log[a])).slice(0,5),good=new Set(base.slice().sort((a,b)=>ratio(log[b])-ratio(log[a])).slice(0,Math.ceil(base.length/4)));
  const mine=got.map(id=>Object.assign(info(id),{ok:good.has(id)})),best=top.map(id=>Object.assign(info(id),{have:got.includes(id)}));
  const last=p.lastv,x={kind:'posts',mine,best,added:last?last.rec:[]};
- if(!got.length)return R_(false,'Сети нечего подбирать: в профиле нет списка постов.',Object.assign(x,{label:'✗ Подбора нет'}));
+ if(!got.length)return R_(false,shown(G,R,'num')?'Сейчас в профиле лежит число. Сети оно не помогает: ей нужен список постов.':'Сети нечего подбирать: в профиле нет списка постов.',Object.assign(x,{label:'✗ Подбора нет'}));
  if(!last||!last.rec.length)return R_(false,'Он ещё не заходил с твоей подборкой. Подожди.',Object.assign(x,{wait:true,label:'… Ждём захода'}));
  const full=last.rec.filter(r=>r[1]>=.75).length,why=`Сидел ${Math.round(last.sec)} с. Из подобранных по твоему списку он увидел ${last.rec.length}, зачитался: ${full}.`;
  if(last.sec>=GOAL_HOLD)return R_(true,why,Object.assign(x,{label:'🔥 Сидит долго'}));
