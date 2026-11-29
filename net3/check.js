@@ -24,7 +24,7 @@ function paintWires(){const p=S.people[who];$$('#wires g[data-i]').forEach(g=>{c
 // ——— вердикт по человеку
 const toolQuest=()=>{const q=M.QUESTS[S.quest];return q&&q.report?q:null;};
 function reportFor(p){const q=toolQuest();if(!q)return null;const ctx=M.ctxOf(S),R=M.runFor(S,G,p,ctx),f=M.feedFor(S,G,p,ctx);return Object.assign(q.report(S,G,p,{...f,R}),{R,f});}
-const markOf=r=>r.ok?['good','✓ Верно']:r.wait?['wait','… Пока не проверить']:['badv','✗ Неверно'];
+const markOf=r=>[r.ok?'good':r.wait?'wait':'badv',r.label||(r.ok?'✓ Верно':r.wait?'… Пока не проверить':'✗ Неверно')];
 // блок, на котором виден итог задания
 const resultNode=n=>{const q=toolQuest();if(!q)return false;return q.id==='t_online'||q.id==='t_hold'?n.type==='show'&&!!T.source(G,n.id,'v'):n.type==='feed';};
 function verdictHTML(r){const[c,t]=markOf(r);let h=`<div class="verdict ${c}"><b>${t}</b>${esc(r.why)}`;
@@ -35,8 +35,9 @@ function addResult(el,n){const live=el.querySelector('.live');if(!live)return;le
  if(!box){box=document.createElement('div');box.className='resbox';live.after(box);}const h=verdictHTML(reportFor(S.people[who]));if(box.dataset.h!==h){box.dataset.h=h;box.innerHTML=h;}}
 
 // ——— табло: все 48 человек сразу
-function factory(){const q=toolQuest(),box=$('#factory');box.hidden=!q||page!=='work';if(box.hidden)return;const c=q.checks(S,G)[0],ok=S.people.filter(p=>p.rs===1).length,bad=S.people.filter(p=>p.rs===0).length,rest=S.people.length-ok-bad,need=q.need;
- const h=`<b>${ok} из ${S.people.length} верно</b> <span>нужно ${need}</span> <span class="r">неверно ${bad}</span> <span class="g">ещё не проверить ${rest}</span><div>${S.people.map(p=>`<i data-man="${p.i}" class="${p.rs===1?'y':p.rs===0?'n':''}${p.i===who?' me':''}" title="${esc(person(p))}"></i>`).join('')}</div>`;
+function factory(){const q=toolQuest(),box=$('#factory');box.hidden=!q||page!=='work';if(box.hidden)return;const c=q.checks(S,G)[0],ok=S.people.filter(p=>p.rs===1).length,bad=S.people.filter(p=>p.rs===0).length,rest=S.people.length-ok-bad,need=(c.label.match(/нужно (\d+)/)||[])[1];
+ const w=q.board,head=w?`<b>${ok} из ${S.people.length} ${w[0]}</b> <span class="r">${w[1]}: ${bad}</span> <span class="g">${w[2]}: ${rest}</span><br><span>${esc(c.label)}</span>`:`<b>${ok} из ${S.people.length} верно</b> <span>нужно ${need}</span> <span class="r">неверно ${bad}</span> <span class="g">ещё не проверить ${rest}</span>`;
+ const h=`${head}<div>${S.people.map(p=>`<i data-man="${p.i}" class="${p.rs===1?'y':p.rs===0?'n':''}${p.i===who?' me':''}" title="${esc(person(p))}"></i>`).join('')}</div>`;
  if(box.dataset.h!==h){box.dataset.h=h;box.innerHTML=h;}}
 
 // ——— окно разбора
@@ -64,7 +65,8 @@ function drawCheck(){const p=S.people[who],r=reportFor(p),box=$('#check-b');$('#
   if(r.kind==='num')h+=`<div class="two"><div><h4>Твоя схема положила в профиль</h4><span class="huge">${r.mine===null?'ничего':r.mine}</span></div><div><h4>Как долго он сидит на самом деле</h4><span class="huge">${r.right===null?'?':r.right+' с'}</span><p>Его заходы за то же время, с: ${r.visits.slice(-12).join(', ')||'ещё нет'}</p></div></div>`;
   const name=id=>shortPost(id)?'«'+shortPost(id)+'»':'старый пост №'+id+' (уже удалён из сети)';
   const line=(m,tag)=>`<li class="${tag[0]}"><i>${tag[1]}</i><span>${esc(name(m.id))}<small>${m.part!==undefined?`на экране ${m.sec} с, а читать его ${m.len} с: это <b>${Math.round(m.part*100)}%</b>`:esc(m.note||'')}</small></span>${go(m.id)}</li>`;
-  if(r.kind==='posts')h+=`<p>Больше 100% значит: дочитал и ещё задержался.</p><div class="two"><div><h4>Твоя схема выдала</h4><ul>${r.mine.map(m=>line(m,m.ok?['y','✓']:['n','✗'])).join('')||'<li>ничего</li>'}</ul></div><div><h4>Что он на самом деле дочитал лучше всего</h4><ul>${r.best.map(m=>line(m,m.have?['y','есть']:['n','нет у тебя'])).join('')||'<li>ещё нечего сравнивать</li>'}</ul></div></div>`;
+  if(r.added)h+=`<h4>Что сеть показала ему по твоему списку</h4><ul>${r.added.map(([id,w,t])=>`<li class="${w>=.75?'y':w<.5?'n':''}"><i>${Math.round(w*100)}%</i><span>${esc(shortPost(id)||'старый пост №'+id)}<small>тема: ${esc(M.TOPICS[t])} · ${w>=.75?'зачитался':w<.5?'пролистал':'прочитал частично'}</small></span></li>`).join('')||'<li>пока ничего: он не заходил с этой подборкой</li>'}</ul>`;
+  if(r.kind==='posts')h+=`<p>Больше 100% значит: дочитал и ещё задержался.</p><div class="two"><div><h4>Твоя схема выдала</h4><ul>${r.mine.map(m=>line(m,m.ok?['y','✓']:['n','✗'])).join('')||'<li>ничего</li>'}</ul></div><div><h4>Что он раньше дочитывал лучше всего</h4><ul>${r.best.map(m=>line(m,m.have?['y','есть']:['n','нет у тебя'])).join('')||'<li>ещё нечего сравнивать</li>'}</ul></div></div>`;
   if(r.kind==='feed')h+=`<h4>Первые десять постов в его ленте (✓ — ${esc(r.mark)})</h4><ul>${r.mine.map(m=>line(m,m.ok?['y','✓']:['n','✗'])).join('')}</ul>`;}
  if(chk.track!==null){const ends=chainEnds(),paths=ends.map(e=>traceChain(e,{col:'post',val:chk.track},p,r?r.R:M.runFor(S,G,p,M.ctxOf(S)))).filter(Boolean);
   h+=`<div class="path"><h4>Путь поста «${esc(shortPost(chk.track)||'№'+chk.track)}» по твоим блокам</h4>${paths.map(x=>`<ol>${x}</ol>`).join('')||'<p>Ни в одной цепочке нет столбца «пост».</p>'}</div>`;}

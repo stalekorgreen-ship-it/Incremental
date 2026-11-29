@@ -18,7 +18,7 @@ for(const seed of [1,7,42]){console.log('— мир',seed);const{S,B,all,feed}=b
  // 2. что держит
  const t2=A('table',{num:2});A('when',{ev:'show',cmds:[start]});A('when',{ev:'hide',cmds:[stop,wr(t2,'id','post','len','sw1')]});
  const s2=A('sum',{where:'me:id',by:'post',aggs:[ag('last','sw1'),ag('last','len')],sort:'last:sw1',top:5,out:'post'});W(t2,s2,'tab');W(s2,sh,'v','v');
- {const C=clone(S);run(C,JSON.parse(JSON.stringify(G)),600,' неверно: просто секунды');}
+ for(const[l,o]of[['неверно: самые длинные',{sort:'last:len'}],['неверно: без «Верхушки»',{sort:'',top:999}],['тоже работает: просто секунды',{}]]){const C=clone(S),H=JSON.parse(JSON.stringify(G));Object.assign(H.nodes.find(n=>n.id===s2).p,o);run(C,H,600,' '+l);}
  set(s2,{a:'last:sw1',b:'last:len',sort:'calc'});if(!run(S,G,600,' доля досмотра'))continue;
  // 3. похожие
  const t3=A('table',{num:3});A('when',{ev:'like',cmds:[wr(t3,'id','post','word')]});

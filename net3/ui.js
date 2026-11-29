@@ -31,7 +31,7 @@ function addNode(type,p,x,y){if(type==='feed'&&G.nodes.some(n=>n.type==='feed'))
  const st=$('#stage').getBoundingClientRect();if(x===undefined){x=(st.width*.4-V.x)/V.z;y=(st.height*.25-V.y)/V.z;while(G.nodes.some(n=>Math.abs(n.x-x)<40&&Math.abs(n.y-y)<40)){x+=45;y+=45;}}
  remember();const n={id:'n'+(G.seq++),type,x:Math.round(x),y:Math.round(y),lv:0,p:{...JSON.parse(JSON.stringify(M.B[type].p||{})),...(p||{})}};if(type==='table')n.p.num=tableNum();G.nodes.push(n);note('add',n.id);sound('add');changed();return n;}
 function delNode(id){const n=node(id);remember(n.spent);sound('del');note('del',id);if(n.spent){S.money+=n.spent;toast('Деньги вернулись','+'+num(n.spent)+' ₽ за прокачку блока');}G.nodes=G.nodes.filter(m=>m!==n);G.wires=G.wires.filter(w=>w[0]!==id&&w[2]!==id);changed();}
-function changed(){armed=null;for(const p of S.people)delete p.rs;render();update();save();}
+function changed(){armed=null;for(const p of S.people){delete p.rs;delete p.lastv;}render();update();save();}
 const ownedList=()=>M.SOURCES.filter(s=>S.src[s.id]);
 const portType=(n,port,dir)=>(dir==='out'?M.B[n.type].outs:M.insOf(G,n)).find(i=>i[0]===port)[2];
 function render(){const w=$('#world');w.querySelectorAll('.node').forEach(e=>e.remove());

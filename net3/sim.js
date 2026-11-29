@@ -136,7 +136,16 @@ function runFor(S,G,p,ctx){ctx=ctx||ctxOf(S);const R={},order=ctx.order||(ctx.or
 // что увидит человек: выход ленты; если схема не дала ничего — случайные посты
 function feedFor(S,G,p,ctx){const R=runFor(S,G,p,ctx),f=G.nodes.find(n=>n.type==='feed');let list=f&&R[f.id].in.posts||[];const own=list.length;list=list.slice(0,60);
  if(list.length<12){const have=new Set(list.map(x=>x.id)),n=S.posts.length;for(let i=0;i<40&&list.length<(own?12:30)&&n;i++){const x=S.posts[(hash(S.seed,p.i,S.t,i)*n)|0];if(!have.has(x.id)){have.add(x.id);list=list.concat(x);}}}
- return{R,list,own};}
+ let rec=[];if(QUESTS[S.quest]&&QUESTS[S.quest].rec){const ids=profileList(G,R);if(ids.length){const before=new Set(list.map(x=>x.id)),next=recommend(S,p,list,ids.slice(0,5));rec=next.slice(0,RECN).filter((x,i)=>next!==list).map(x=>x.id);list=next;}}
+ return{R,list,own,rec};}
+// сеть берёт посты из профиля человека и ставит ему наверх свежее на те же темы.
+// Что получится, зависит только от того, какие посты туда положил алгоритм игрока
+const RECN=8;
+const profileList=(G,R)=>{for(const n of G.nodes)if(n.type==='show'){const v=R[n.id]&&R[n.id].in.v;if(v&&v.type==='post')return v.values;}return[];};
+function recommend(S,p,list,ids){const log=p.hlog||{},want=ids.map(i=>log[i]&&log[i][2]).filter(t=>t!==undefined&&t!==null);if(!want.length)return list;
+ const seen=new Set(p.seen),taken=new Set(),top=[],all=S.posts;
+ for(let k=0;k<RECN;k++){const t=want[k%want.length];for(let i=all.length-1;i>=0;i--){const x=all[i];if(x.topic===t&&!seen.has(x.id)&&!taken.has(x.id)){taken.add(x.id);top.push(x);break;}}}
+ return top.concat(list.filter(x=>!taken.has(x.id))).slice(0,60);}
 // один визит: человек листает, пока хватает терпения
 const BAR=.64;
 function visit(S,p,list,live){p.seenSet=new Set(p.seen);let pat=1,sec=0,k=0;const prev=[],why={},rows=[];for(const x of list){const{a,bad,tags}=appeal(S,p,x,prev);const w=Math.max(.03,Math.min(1,a));sec+=(30+x.dur*.3)*w+3;k++;pat=Math.min(2.2,pat+(w-BAR)*(w<BAR?1.15:.8));prev.unshift(x.topic);prev.length=Math.min(prev.length,2);
@@ -201,7 +210,7 @@ function topOf(S,p,list){const t=list.slice(0,10),tr=travel(S,p),here=tr>=0?tr:p
 function skip(S){if(!QUESTS[S.quest+1])return false;S.hold=0;S.quest++;S.questAt=S.t;for(const p of S.people)p.pk=false;grant(S);return true;}
 function step(S,G){S.t++;S.spawn+=2.4;while(S.spawn>=1){S.spawn--;addPost(S);}const cap=stock(S);if(S.posts.length>cap)S.posts.splice(0,S.posts.length-cap);
  const cnt={n:0},gone={n:0,k:0},stay={n:0,k:0};const ctx=ctxOf(S),load=powerLoad(S,G),pc=powerCap(S),lag=load<=pc?1:Math.pow(pc/load,1.5);let jam=null;
- for(let j=0;j<6;j++){const p=S.people[S.cursor++%NP],f=feedFor(S,G,p,ctx),v=visit(S,p,f.list,true);for(const r of v.rows){cnt.n++;for(const t of r.tags)cnt[t]=(cnt[t]||0)+1;for(const b of r.bad)cnt['!'+b[1]]=(cnt['!'+b[1]]||0)+1;}{const tr=travel(S,p),g=tr>=0?gone:stay,c=tr>=0?tr:p.city;for(const r of v.rows){g.n++;if(r.x.city===c)g.k++;if(!p.subs.includes(r.x.author)&&!(r.x.comm>=0&&p.comms.includes(r.x.comm)))cnt.new=(cnt.new||0)+1;}}p.sec=v.sec*lag;p.top=topOf(S,p,f.list);{const q=QUESTS[S.quest];p.pk=!!(q&&q.pred&&f.own>=10&&q.pred(S,p,f.list.slice(0,10),f.list));}p.why=v.why;p.k=v.k;p.own=f.own;Tl.record(S,G,p,v);{const h=p.hlog||(p.hlog={});for(const r of v.rows){delete h[r.x.id];h[r.x.id]=[(30+r.x.dur*.3)*r.w+3,30+r.x.dur*.3];}const k=Object.keys(h);for(let z=0;z<k.length-140;z++)delete h[k[z]];}{const q=QUESTS[S.quest];if(q&&q.report){const r=q.report(S,G,p,{...f,R:runFor(S,G,p,ctxOf(S))});p.pk=r.ok;p.rs=r.ok?1:r.wait?2:0;}}
+ for(let j=0;j<6;j++){const p=S.people[S.cursor++%NP],f=feedFor(S,G,p,ctx);const v=visit(S,p,f.list,true);{const r=new Set(f.rec);p.lastv={sec:v.sec,rec:v.rows.filter(x=>r.has(x.x.id)).map(x=>[x.x.id,x.w,x.x.topic])};}for(const r of v.rows){cnt.n++;for(const t of r.tags)cnt[t]=(cnt[t]||0)+1;for(const b of r.bad)cnt['!'+b[1]]=(cnt['!'+b[1]]||0)+1;}{const tr=travel(S,p),g=tr>=0?gone:stay,c=tr>=0?tr:p.city;for(const r of v.rows){g.n++;if(r.x.city===c)g.k++;if(!p.subs.includes(r.x.author)&&!(r.x.comm>=0&&p.comms.includes(r.x.comm)))cnt.new=(cnt.new||0)+1;}}p.sec=v.sec*lag;p.top=topOf(S,p,f.list);{const q=QUESTS[S.quest];p.pk=!!(q&&q.pred&&f.own>=10&&q.pred(S,p,f.list.slice(0,10),f.list));}p.why=v.why;p.k=v.k;p.own=f.own;Tl.record(S,G,p,v);{const h=p.hlog||(p.hlog={});for(const r of v.rows){delete h[r.x.id];h[r.x.id]=[(30+r.x.dur*.3)*r.w+3,30+r.x.dur*.3,r.x.topic];}const k=Object.keys(h);for(let z=0;z<k.length-140;z++)delete h[k[z]];}{const q=QUESTS[S.quest];if(q&&q.report){const r=q.report(S,G,p,{...f,R:runFor(S,G,p,ctxOf(S))});p.pk=r.ok;p.rs=r.ok?1:r.wait?2:0;}}
   for(const n of G.nodes){const l=f.R[n.id].load;if(l&&l.inn>l.cap&&(!jam||l.cap/l.inn<jam.cap/jam.inn))jam={id:n.id,...l};}}
  const visitLen=S.people.reduce((a,p)=>a+p.sec,0)/NP;S.visit+=(visitLen-S.visit)*.08;const mean=daySec(visitLen);{const lim=Math.max(.6,S.sec*.008);S.sec+=clamp((mean-S.sec)*.08,-lim,lim);}S.best=Math.max(S.best,S.sec);
  const why={};for(const p of S.people)for(const k in p.why||{})why[k]=(why[k]||0)+p.why[k];const tot=Object.values(why).reduce((a,b)=>a+b,0)||1;for(const k of new Set([...Object.keys(why),...Object.keys(S.why)]))S.why[k]=(S.why[k]||0)+(100*(why[k]||0)/tot-(S.why[k]||0))*.12;

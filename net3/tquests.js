@@ -18,17 +18,18 @@ const rOnline=(S,G,p,R)=>{const v=shown(G,R,'num');let k=0;for(const n of G.node
  const mine=v&&v.values.length?v.values[0]:null,l=k?(p.vlog||[]).slice(-k):[],avg=l.length?l.reduce((a,b)=>a+b,0)/l.length:null,x={kind:'num',mine,right:avg===null?null:Math.round(avg),visits:l};
  if(mine===null)return R_(false,'В профиль не попадает никакое число.',x);if(k<4)return R_(false,`Пока мало записей: ${k} захода из 4 нужных. Подожди.`,Object.assign(x,{wait:true}));
  return Math.abs(mine-avg)<=Math.max(2,avg*.06)?R_(true,'Число верное.',x):R_(false,mine>avg?'Твоё число больше настоящего.':'Твоё число меньше настоящего.',x);};
-const rHold=(S,G,p,R)=>{const v=shown(G,R,'post'),log=p.hlog||{},pool=[...inTable(S,G,p)].filter(id=>log[id]),got=v?v.values:[],bar=pool.length>=5?pool.map(id=>ratio(log[id])).sort((a,b)=>b-a)[4]-.02:2;
+const GOAL_HOLD=100,BORED=60;
+const rHold=(S,G,p,R)=>{const v=shown(G,R,'post'),log=p.hlog||{},pool=[...inTable(S,G,p)].filter(id=>log[id]),got=v?v.values.slice(0,5):[],all=Object.keys(log).map(Number);
  const info=id=>log[id]?{id,sec:Math.round(log[id][0]),len:Math.round(log[id][1]),part:ratio(log[id])}:{id};
- const mine=got.map(id=>Object.assign(info(id),{ok:!!log[id]&&ratio(log[id])>=bar}));
- const best=pool.slice().sort((a,b)=>ratio(log[b])-ratio(log[a])).slice(0,5).map(id=>Object.assign(info(id),{have:got.includes(id)}));
- const x={kind:'posts',mine,best};
- if(pool.length<20)return R_(false,`В твоей таблице пока ${pool.length} постов этого человека с секундомером, нужно 20.`,Object.assign(x,{wait:true}));
- if(!v)return R_(false,'В профиль не попадает список постов.',x);if(got.length!==5)return R_(false,`В профиле постов: ${got.length}, а нужно ровно 5.`,x);
- const k=mine.filter(m=>m.ok).length; if(k<4)return R_(false,`Из твоих пяти подходят ${k}, нужно хотя бы 4.`,x);
- // пока «просто дольше на экране» попадает так же точно, как досмотр, засчитывать нечего
- const naive=pool.slice().sort((a,b)=>log[b][0]-log[a][0]).slice(0,5).filter(id=>ratio(log[id])>=bar).length;
- return k>naive?R_(true,`Из твоих пяти подходят ${k}.`,x):R_(false,'По этому человеку данных пока мало, чтобы проверить ответ. Подожди.',Object.assign(x,{wait:true}));};
+ const base=pool.length>=5?pool:all,top=base.slice().sort((a,b)=>ratio(log[b])-ratio(log[a])).slice(0,5),good=new Set(base.slice().sort((a,b)=>ratio(log[b])-ratio(log[a])).slice(0,Math.ceil(base.length/4)));
+ const mine=got.map(id=>Object.assign(info(id),{ok:good.has(id)})),best=top.map(id=>Object.assign(info(id),{have:got.includes(id)}));
+ const last=p.lastv,x={kind:'posts',mine,best,added:last?last.rec:[]};
+ if(!got.length)return R_(false,'Сети нечего подбирать: в профиле нет списка постов.',Object.assign(x,{label:'✗ Подбора нет'}));
+ if(!last||!last.rec.length)return R_(false,'Он ещё не заходил с твоей подборкой. Подожди.',Object.assign(x,{wait:true,label:'… Ждём захода'}));
+ const full=last.rec.filter(r=>r[1]>=.75).length,why=`Сидел ${Math.round(last.sec)} с. Из подобранных по твоему списку он увидел ${last.rec.length}, зачитался: ${full}.`;
+ if(last.sec>=GOAL_HOLD)return R_(true,why,Object.assign(x,{label:'🔥 Сидит долго'}));
+ if(last.sec<BORED)return R_(false,why,Object.assign(x,{label:'🥱 Уходит быстро'}));
+ return R_(false,why,Object.assign(x,{wait:true,label:'😐 Посидел немного'}));};
 // кто на самом деле похож на человека: отмечал хотя бы 2 тех же поста
 const similar=(S,p)=>{const c={};for(const x of S.posts)if(x.likers.includes(p.i))for(const i of x.likers)if(i!==p.i)c[i]=(c[i]||0)+1;return new Set(Object.keys(c).filter(i=>c[i]>=2).map(Number));};
 const fromIds=(G,R,pred)=>{const f=feed(G),ids=new Set();let some=false;if(f)for(const n of Tl.flat(G).nodes)if(pred(n)&&reaches(G,n.id,f.id)){some=true;const v=R[n.id]&&R[n.id].out.v;if(v)for(const i of v.values)ids.add(i);}return{ids,some};};
@@ -51,9 +52,9 @@ Q.push({id:'t_online',tool:1,kind:'прибор',title:'Сколько он си
  report:(S,G,p,f)=>rOnline(S,G,p,f.R),test:(S,G,p,f)=>rOnline(S,G,p,f.R).ok,
  checks:(S,G)=>[counted(S,'людей, у кого в профиле верное число',34)]});
 Q.push({id:'t_hold',tool:1,kind:'прибор',title:'Что его держит',unlock:['top'],reward:700,hold:6,need:31,
- goal:'Лайк ставят редко, а читают всё. Положи в профиль 5 постов, которые человек дочитал лучше всего. Подвох: длинный пост висит на экране долго, даже если его читают вполглаза.',
+ rec:1,board:['сидят долго','уходят быстро','остальные'],goal:'Сеть берёт 5 постов из профиля человека и показывает ему свежие посты на те же темы. Положи туда такие, чтобы люди сидели в сети хотя бы 1 минуту 40 секунд.',
  report:(S,G,p,f)=>rHold(S,G,p,f.R),test:(S,G,p,f)=>rHold(S,G,p,f.R).ok,
- checks:(S,G)=>[counted(S,'людей, у кого 5 лучших по досмотру найдены верно (хотя бы 4 из 5)',31)]});
+ checks:(S,G)=>[X.secCheck(S,GOAL_HOLD)]});
 Q.push({id:'t_twins',tool:1,kind:'прибор',title:'Люди как ты',unlock:[],reward:900,hold:8,need:20,
  goal:'Тем сеть не знает. Но известно, кто что отметил лайком. Найди людей, которые отмечали то же, что и этот человек, и покажи ему, что ещё отмечали они. Цепочка: мои лайки → кто ещё их ставил → что ещё они отметили.',
  report:rTwins,test:(S,G,p,f)=>rTwins(S,G,p,f).ok,
